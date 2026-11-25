@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Simulation;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/model_config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../domain/logic_lab/models.dart';
 import '../../domain/logic_lab/evaluator.dart';

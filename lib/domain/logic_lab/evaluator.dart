@@ -1,4 +1,5 @@
 import 'dart:math';
+import '../../core/model_config.dart';
 import '../models/biophysical_state.dart';
 import '../models/soil_layer.dart';
 import 'models.dart';
@@ -386,8 +387,12 @@ class LogicEvaluator {
         final vcmax = inputs[1]; // Maksimi karboksylaationopeus (µmol/m²/s)
         final kc = inputs[2]; // Michaelis-vakio CO₂:lle (µmol/mol)
         final o = inputs[3]; // Happipitoisuus (mmol/mol)
-        const gammaStar = 42.75; // CO₂ kompensaatiopiste (µmol/mol, 25°C)
-        const ko = 274.0; // Michaelis-vakio O₂:lle (mmol/mol)
+        final gammaStar = ModelConfig.of(
+          'plantBiomass.gammastar25',
+        ); // CO₂ kompensaatiopiste (µmol/mol, 25°C)
+        final ko = ModelConfig.of(
+          'plantBiomass.ko25',
+        ); // Michaelis-vakio O₂:lle (mmol/mol)
         final denominator = ci + kc * (1 + o / ko);
         if (denominator <= 0 || ci <= gammaStar) return 0.0;
         return vcmax * (ci - gammaStar) / denominator;

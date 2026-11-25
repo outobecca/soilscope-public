@@ -18,7 +18,7 @@ abstract class BiophysicalState with _$BiophysicalState {
     required List<Plant> plants,
     required double timeElapsed,
     Scenario? currentScenario,
-    @Default(0.0) double precipitation,
+    @Default(0.0) double precipitation, // mm/h (converted to m/s in solvers)
     @Default(0.0) double soilEvaporation,
     @Default(293.15) double airTemperature,
     @Default(0.5) double relativeHumidity,

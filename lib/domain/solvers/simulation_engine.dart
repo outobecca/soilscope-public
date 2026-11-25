@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import '../../core/debug_log.dart';
 import '../../core/model_config.dart';
 import '../../core/simulation_constants.dart';
@@ -114,10 +115,14 @@ class SimulationEngine {
 
   /// Runs a single time step (dt) of the entire biophysical model.
   /// Iterates through all plants in the collection.
+  ///
+  /// [precipitation] is a rate in mm/h; when omitted, [state.precipitation]
+  /// is used. It is applied uniformly across every internal sub-step and
+  /// converted to m/s at the solver boundary.
   static BiophysicalState tick(
     BiophysicalState state,
     double dt, {
-    double precipitation = 0.0,
+    double? precipitation,
   }) {
     if (state.profile.layers.isEmpty) {
       throw ArgumentError('Profile must have at least one layer');
@@ -134,6 +139,7 @@ class SimulationEngine {
       SimulationConstants.maxSubStepsPerTick,
     );
     double stepDt = dt / totalSteps;
+    final double requestedPrecipitation = precipitation ?? state.precipitation;
 
     BiophysicalState currentState = state;
 
@@ -141,7 +147,7 @@ class SimulationEngine {
       currentState = _integrateStep(
         currentState,
         stepDt,
-        precipitation: step == 0 ? precipitation : 0.0,
+        precipitation: requestedPrecipitation,
       );
 
       // Validation is a debug invariant: keep it in development, not in the
@@ -167,16 +173,69 @@ class SimulationEngine {
     return result;
   }
 
+  static ({double airTemperature, double relativeHumidity, double precipitation})
+  _resolveAtmosphere(BiophysicalState state, double requestedPrecipitation) {
+    if (!state.autoWeather) {
+      return (
+        airTemperature: state.airTemperature,
+        relativeHumidity: state.relativeHumidity,
+        precipitation: requestedPrecipitation,
+      );
+    }
+
+    final weather = state.currentScenario?.weatherData;
+    final rawBaseTemp = weather?['temp'];
+    final double baseTemp = rawBaseTemp is num && rawBaseTemp.isFinite
+        ? rawBaseTemp.toDouble()
+        : SimulationConstants.baseAirTemperature;
+    final rawBaseRh = weather?['rh'];
+    final double baseRh = rawBaseRh is num && rawBaseRh.isFinite
+        ? rawBaseRh.toDouble().clamp(0.2, 0.95)
+        : 0.55;
+
+    final double dayPhase =
+        ((state.timeElapsed % 86400.0) / 86400.0) * 2.0 * math.pi;
+    // Peak at 14:00, trough at 02:00.
+    final double diurnal = math.sin(dayPhase - (2.0 * math.pi * 8.0 / 24.0));
+    final double airTemperature = (baseTemp + 4.0 * diurnal).clamp(
+      263.15,
+      323.15,
+    );
+    final double relativeHumidity = (baseRh - 0.15 * diurnal).clamp(0.2, 0.95);
+
+    // Deterministic synoptic rain pulse: a 6-hour shower peaking at 8 mm/h
+    // every 72 simulated hours.
+    final double cycleHour = (state.timeElapsed % 259200.0) / 3600.0;
+    final double precipitation = (cycleHour >= 30.0 && cycleHour <= 36.0)
+        ? 8.0 * math.sin(((cycleHour - 30.0) / 6.0) * math.pi)
+        : 0.0;
+
+    return (
+      airTemperature: airTemperature,
+      relativeHumidity: relativeHumidity,
+      precipitation: precipitation,
+    );
+  }
+
   static BiophysicalState _integrateStep(
     BiophysicalState state,
     double dt, {
     double precipitation = 0.0,
   }) {
+    final atmosphere = _resolveAtmosphere(state, precipitation);
+    final double effectiveAirTemp = atmosphere.airTemperature;
+    final double effectiveRh = atmosphere.relativeHumidity;
+    final double effectivePrecipitation = atmosphere.precipitation;
+    // Convert precipitation rate from canonical mm/h to SI m/s for solvers.
+    final double precipMetersPerSecond =
+        math.max(0.0, effectivePrecipitation) / 3600000.0;
+
     // 1. Hydrology (Richards Eq with combined plant transpiration)
     final hydroResult = HydrologySolver.solve(
       state.profile,
       dt,
-      precipitation: precipitation,
+      precipitation: precipMetersPerSecond,
+      airTemperature: effectiveAirTemp,
       plants: state.plants,
     );
     var updatedProfile = hydroResult.profile;
@@ -196,7 +255,7 @@ class SimulationEngine {
       updatedProfile,
       dt,
       state.timeElapsed,
-      airTemperature: state.airTemperature,
+      airTemperature: effectiveAirTemp,
       latentHeat: hydroResult.latentHeat,
       plants: state.plants,
       solarRadiation: state.solarRadiation,
@@ -229,7 +288,7 @@ class SimulationEngine {
       dt,
       plants: state.plants,
       hasCoverCrop: state.hasCoverCrop,
-      precipitation: precipitation,
+      precipitation: precipMetersPerSecond,
     );
 
     // 7. Individual Plant Growth (Solve for each plant in the collection)
@@ -239,9 +298,9 @@ class SimulationEngine {
         plant,
         updatedProfile,
         dt,
-        airTemperature: state.airTemperature,
+        airTemperature: effectiveAirTemp,
         atmCO2: state.atmCO2,
-        relativeHumidity: state.relativeHumidity,
+        relativeHumidity: effectiveRh,
         solarRadiation: state.solarRadiation,
       );
       updatedPlants.add(nextPlant);
@@ -331,8 +390,8 @@ class SimulationEngine {
         plant,
         updatedProfile,
         buffer,
-        airTemperature: state.airTemperature,
-        relativeHumidity: state.relativeHumidity,
+        airTemperature: effectiveAirTemp,
+        relativeHumidity: effectiveRh,
       );
     }
 
@@ -385,7 +444,9 @@ class SimulationEngine {
       profile: updatedProfile,
       plants: updatedPlants,
       timeElapsed: state.timeElapsed + dt,
-      precipitation: precipitation,
+      airTemperature: effectiveAirTemp,
+      relativeHumidity: effectiveRh,
+      precipitation: effectivePrecipitation,
       soilEvaporation: hydroResult.actualEvaporation,
       mycorrhizaState: updatedMycorrhizaState,
     );

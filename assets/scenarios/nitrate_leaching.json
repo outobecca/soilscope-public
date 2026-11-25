@@ -140,7 +140,7 @@
     "slope": 0.01
   },
   "weatherData": {
-    "precip": 0.0001,
+    "precip": 25.0,
     "temp": 298.15,
     "rh": 0.8
   },

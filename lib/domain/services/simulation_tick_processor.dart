@@ -142,7 +142,7 @@ BiophysicalState applyCultivationEvent(
       }
       return state;
     case 'water':
-      return state.copyWith(precipitation: event.amount);
+      return SimulationActions.applyIrrigation(state, amountMm: event.amount);
     default:
       return state;
   }

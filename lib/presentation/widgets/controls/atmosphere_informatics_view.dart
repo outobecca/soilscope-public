@@ -75,8 +75,8 @@ class AtmosphereInformaticsView extends ConsumerWidget {
         SliderControl(
           label: l10n.co2ConcentrationLabel,
           value: state.atmCO2 * 1000,
-          min: 0.1,
-          max: 2.0,
+          min: 5.0,
+          max: 50.0,
           unit: " mmol/m³",
           onChanged: (v) => ref.read(simulationProvider.notifier).updateAtmosphere(co2: v / 1000),
         ),

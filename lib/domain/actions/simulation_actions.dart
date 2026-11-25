@@ -210,10 +210,10 @@ class SimulationActions {
     );
   }
 
-  /// Triggers a Flash Flood event.
+  /// Triggers a Flash Flood event (50 mm/h heavy rain).
   static BiophysicalState triggerFlashFlood(BiophysicalState state) {
     return state.copyWith(
-      precipitation: 0.005, // Heavy rain
+      precipitation: 50.0, // Heavy rain [mm/h]
       relativeHumidity: 0.95,
     );
   }

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/model_config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../domain/models/soil_layer.dart';
 import '../providers/simulation_provider.dart';
@@ -392,9 +393,9 @@ class ControlPanelSection extends ConsumerWidget {
             SliderControl(
               label: l10n.microbialBiomass,
               value: layer.microbialBiomass,
-              min: 0.0,
-              max: 1000.0,
-              unit: " mg/kg",
+              min: ModelConfig.of('microbialBiomassMin'),
+              max: ModelConfig.of('microbialBiomassMax'),
+              unit: " kg/m³",
               onChanged: (v) => ref
                   .read(simulationProvider.notifier)
                   .updateLayer(layer.id, (l) => l.copyWith(microbialBiomass: v)),
@@ -474,7 +475,7 @@ class ControlPanelSection extends ConsumerWidget {
   Widget _buildTextureSliders(
     BuildContext context,
     WidgetRef ref,
-    dynamic layer,
+    SoilLayer layer,
     AppLocalizations l10n,
   ) {
     void handleTextureChange(String primary, double newValue) {
