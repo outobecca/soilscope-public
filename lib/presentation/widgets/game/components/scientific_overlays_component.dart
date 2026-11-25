@@ -423,9 +423,10 @@ class ScientificOverlaysComponent extends Component
     );
     final textWidth = boundaryTp.width / zoom;
     final textHeight = boundaryTp.height / zoom;
-    // Place past the 0cm depth rail and above the grass strip so the two
-    // labels never collide.
-    final minX = math.max(soilX + 56 / zoom, visible.left + 8 / zoom);
+    // Align with the depth rail left edge and sit cleanly above the 0cm marker
+    // and grass strip so it never collides with 0cm or the center plant stem
+    // on narrow phone viewports.
+    final minX = math.max(soilX + 5 / zoom, visible.left + 8 / zoom);
     final maxX = math.max(
       minX,
       math.min(
@@ -433,11 +434,11 @@ class ScientificOverlaysComponent extends Component
         visible.right - textWidth - 8 / zoom,
       ),
     );
-    final labelX = (soilX + 56 / zoom).clamp(minX, maxX).toDouble();
+    final labelX = (soilX + 5 / zoom).clamp(minX, maxX).toDouble();
     _paintText(
       canvas,
       boundaryTp,
-      Offset(labelX, surfaceY - textHeight - 10 / zoom),
+      Offset(labelX, surfaceY - textHeight - 12 / zoom),
       zoom,
     );
   }
