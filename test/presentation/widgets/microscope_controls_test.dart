@@ -96,5 +96,51 @@ void main() {
       expect(container.read(uIStateProvider), isNull);
     });
 
+    testWidgets('MicroscopeHudController keeps HoverInfo closed on compact mobile until info button is tapped', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      late ProviderContainer container;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: Consumer(
+            builder: (context, ref, _) {
+              container = ProviderScope.containerOf(context);
+              return const MaterialApp(
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                locale: Locale('fi'),
+                home: Scaffold(
+                  body: Align(
+                    alignment: Alignment.topLeft,
+                    child: MicroscopeHudController(),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Switching target on mobile must not auto-pin a covering HoverInfo card.
+      await tester.tap(find.text('Lehti'));
+      await tester.pumpAndSettle();
+      expect(container.read(simulationSessionProvider).selectedInspectorType, equals('leaf'));
+      expect(container.read(uIStateProvider), isNull);
+
+      // Tapping the info button opens the educational card; tapping again closes it.
+      await tester.tap(find.byIcon(Icons.info_outline_rounded));
+      await tester.pumpAndSettle();
+      expect(container.read(uIStateProvider), isNotNull);
+
+      await tester.tap(find.byIcon(Icons.info_outline_rounded));
+      await tester.pumpAndSettle();
+      expect(container.read(uIStateProvider), isNull);
+    });
+
   });
 }

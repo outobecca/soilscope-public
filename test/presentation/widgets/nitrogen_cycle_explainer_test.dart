@@ -240,6 +240,14 @@ void main() {
         );
         expectNoFlutterError(tester, '${surface.name} layout');
 
+        // Narrow phone viewports start collapsed so the nitrogen highlights on
+        // the canvas stay visible; expand the card to verify full content fit.
+        if (surface.size.width < 700) {
+          expect(find.textContaining('N₂ fixation'), findsNothing);
+          await tester.tap(find.byKey(const ValueKey('nitrogen-cycle-toggle')));
+          await tester.pumpAndSettle();
+        }
+
         expectCardInsideSurface(
           tester,
           surface: surface.size,

@@ -6816,7 +6816,7 @@ abstract class AppLocalizations {
   /// No description provided for @tutorialDashboardDesc.
   ///
   /// In en, this message translates to:
-  /// **'The left dashboard allows deep biophysical and biochemical inspection across all soil layers.'**
+  /// **'Open the dashboard from the toolbar to inspect soil profile and atmospheric physics and biochemistry in depth.'**
   String get tutorialDashboardDesc;
 
   /// No description provided for @tutorialDashboardPoint1.
@@ -6846,7 +6846,7 @@ abstract class AppLocalizations {
   /// No description provided for @tutorialControlsDesc.
   ///
   /// In en, this message translates to:
-  /// **'Use the right control panel for weather, and the bottom Quick actions button to apply field interventions.'**
+  /// **'Adjust soil layers, atmosphere, and weather, and apply field interventions from the toolbar (Controls & Quick actions).'**
   String get tutorialControlsDesc;
 
   /// No description provided for @tutorialControlsPoint1.

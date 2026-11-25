@@ -3430,7 +3430,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get tutorialDashboardTitle => 'Tilannekeskus (HUD Dashboard)';
 
   @override
-  String get tutorialDashboardDesc => 'Vasemman reunan tilannekeskuksesta pääset tarkastelemaan maaprofiilin fysiikkaa ja biokemiaa syvällisesti.';
+  String get tutorialDashboardDesc => 'Työkalupalkin tilannekeskuksesta pääset tarkastelemaan maaprofiilin ja ilmakehän fysiikkaa sekä biokemiaa syvällisesti.';
 
   @override
   String get tutorialDashboardPoint1 => 'Tarkastele kerroskohtaista kosteutta (θ), lämpötilaa, pH-arvoa, redokspotentiaalia ja sähkönjohtavuutta.';
@@ -3445,7 +3445,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get tutorialControlsTitle => 'Hallintapaneeli & Toimenpiteet';
 
   @override
-  String get tutorialControlsDesc => 'Säädä säätilaa oikeasta hallintapaneelista ja tee viljelytoimenpiteet alapalkin Pikatoiminnot-painikkeesta.';
+  String get tutorialControlsDesc => 'Säädä maakerroksia, ilmakehää ja säätilaa sekä tee viljelytoimenpiteet työkalupalkista (Hallinta & Pikatoiminnot).';
 
   @override
   String get tutorialControlsPoint1 => 'Säädä säätilaa: auringon PAR-valosäteily, sade, ilman lämpötila ja CO₂-pitoisuus.';

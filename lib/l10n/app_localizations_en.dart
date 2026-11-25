@@ -3430,7 +3430,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tutorialDashboardTitle => 'HUD Dashboard & Soil Profile';
 
   @override
-  String get tutorialDashboardDesc => 'The left dashboard allows deep biophysical and biochemical inspection across all soil layers.';
+  String get tutorialDashboardDesc => 'Open the dashboard from the toolbar to inspect soil profile and atmospheric physics and biochemistry in depth.';
 
   @override
   String get tutorialDashboardPoint1 => 'Monitor layer-by-layer moisture (θ), temperature, pH, redox potential, and electrical conductivity.';
@@ -3445,7 +3445,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tutorialControlsTitle => 'Control Panel & Interventions';
 
   @override
-  String get tutorialControlsDesc => 'Use the right control panel for weather, and the bottom Quick actions button to apply field interventions.';
+  String get tutorialControlsDesc => 'Adjust soil layers, atmosphere, and weather, and apply field interventions from the toolbar (Controls & Quick actions).';
 
   @override
   String get tutorialControlsPoint1 => 'Adjust weather: photosynthetic solar radiation (PAR), precipitation, air temperature, and CO₂.';

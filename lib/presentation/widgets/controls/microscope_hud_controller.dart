@@ -142,7 +142,7 @@ class MicroscopeHudController extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      // Info / Educational Help Button
+                      // Info / Educational Help Button (toggles card on/off)
                       IconButton(
                         visualDensity: VisualDensity.compact,
                         iconSize: 18,
@@ -151,6 +151,11 @@ class MicroscopeHudController extends ConsumerWidget {
                         icon: const Icon(Icons.info_outline_rounded, color: Colors.white70),
                         tooltip: l10n.moreInfo,
                         onPressed: () {
+                          final currentInfo = ref.read(uIStateProvider);
+                          if (currentInfo != null && currentInfo.isPinned) {
+                            ref.read(uIStateProvider.notifier).clearHoverInfo();
+                            return;
+                          }
                           final state = ref.read(displayedSimulationStateProvider);
                           ref.read(uIStateProvider.notifier).setHoverInfo(
                             MicroscopeInfoHelper.createHoverInfo(
@@ -196,6 +201,13 @@ class MicroscopeHudController extends ConsumerWidget {
                           child: InkWell(
                             onTap: () {
                               ref.read(simulationSessionProvider.notifier).selectInspector(target.name);
+                              if (isCompact) {
+                                // On narrow mobile viewports, keep the microscope
+                                // cross-section unobstructed; users can open the
+                                // educational card on demand via the info button.
+                                ref.read(uIStateProvider.notifier).clearHoverInfo();
+                                return;
+                              }
                               final state = ref.read(displayedSimulationStateProvider);
                               ref.read(uIStateProvider.notifier).setHoverInfo(
                                 MicroscopeInfoHelper.createHoverInfo(
