@@ -87,9 +87,9 @@ SoilScope on tieteellisesti tarkka maaperä-kasvi-ilmakehä-jatkumon (SPAC) simu
 
 ### 🔬 Validointi & Diagnostiikka
 - **Tilastolliset metriikat**: RMSE, NSE, R², MAE.
-- **Kytkentämatriisi** järjestelmädiagnostiikkaan.
 - **Reference Check -välilehti**: havainnollistavan kuvion vertailu (RMSE, NSE, R²). Nykyinen referenssi on mallin tuottama synteettinen kuvio, ei mitattua kenttädataa; mitatun datan pudotusohje on tiedostossa [docs/validation/README.md](docs/validation/README.md).
 - **Automatisoitu referenssikynnys** `test/validation/`-hakemistossa: NSE/RMSE-assertiot pysäyttävät solverin regressiot. Täysi testisarja kattaa biofysiikan solverit, mikroskooppiohjaimet ja käyttöliittymän.
+- **Kehitysmalli ilmaisilla tekoälytyökaluilla**: katso [docs/Tutkimusdokumentti_ Freebuff-kehitysympäristö ja SoilScope-jatkokehitys.pdf](docs/Tutkimusdokumentti_%20Freebuff-kehitysymp%C3%A4rist%C3%B6%20ja%20SoilScope-jatkokehitys.pdf) sekä Wiki-opas [wiki/Open-Development-and-Free-Tooling.md](wiki/Open-Development-and-Free-Tooling.md).
 
 ---
 
@@ -124,10 +124,10 @@ Tällä hetkellä simulaatio on rakennettu puhtaasti Dartilla, hyödyntäen Flam
 ### 🐛 Tiedossa olevat rajoitteet ja tieteelliset haasteet (Known Issues)
 Seuraavat osa-alueet vaativat vielä tutkimuksellista validointia ja kooditason kontribuutioita:
 
-* **pH:n dynaaminen palaute:** Mineralisaation ja nitrifikaation kinetiikka on toistaiseksi yksinkertaistettu. Lokaalin pH-arvon muutosten vaikutusta entsyymiaktiivisuuteen ei vielä lasketa dynaamisesti takaisinkytkentänä.
+* **pH:n dynaaminen palaute:** `MicrobialEnzymesSolver` huomioi jo pH-optimit entsyymiaktiivisuudessa, mutta maaperän pH:n dynaaminen puskurointi ja nitrifikaation/juurieritteiden aiheuttama takaisinkytkentä maaperän happamuuteen on toistaiseksi yksinkertaistettu.
 * **Visuaaliset rajoitteet vs. Biologinen todellisuus:** Suorituskykysyistä (vältääksemme Flame-moottorin GC-kuormitusta ja renderöinnin hidastumista) mikrobiklustereiden ja ravinnehiukkasten maksimimäärät on tällä hetkellä kovakoodattu. Tämä abstrahoi visuaalisesti biomassan todellisen mittakaavan.
 * **Denitrifikaation reunaehdot:** Veden kyllästämän huokostilavuuden (WFPS) kynnysarvot ja niiden suora korrelaatio typen kaasumaiseen hävikkiin ($N_2$, $N_2O$) vaativat hienosäätöä asiantuntijoiden datasettien pohjalta.
-* **Kosteusprofiili ja kapillaarisuus:** Maaperän kosteutta käsitellään toistaiseksi liian homogeenisesti; kapillaarisen nousun fysiikka savimaissa puuttuu vielä mallista.
+* **Kosteusprofiili ja kapillaarisuus:** Maaperän kosteutta mallinnetaan 1D-kerrosprofiilina ja kapillaarinen nousu visualisoidaan kuivumisnäkymässä, mutta hienojakoisten savimaiden tarkka hystereesi- ja kapillaaridynamiikka vaatii vielä jatkokalibrointia kenttäaineistolla.
 * **Validointiaineisto:** Mukana ei ole mitattua kenttädataa. Tarkkuusportti on toistaiseksi illustratiivinen regressiotarkistus, ei näyttö kenttätarkkuudesta. Mitatun aineiston pudotusohje on tiedostossa [`docs/validation/README.md`](docs/validation/README.md).
 
 Otamme mielellämme vastaan Pull Requesteja – koskivat ne sitten Dart-koodin optimointia tai fysiologisten kaavojen korjaamista!
@@ -145,10 +145,10 @@ Katso täydet ehdot tiedostosta [LICENSE.md](LICENSE.md).
 | Kirjasto | Käyttötarkoitus | Lisenssi |
 | :--- | :--- | :--- |
 | **Flutter SDK** | Käyttöliittymäkehys | BSD-3-Clause |
+| **material_ui / cupertino_ui** | Flutter 3.50+ erilliset UI-komponenttikirjastot | BSD-3-Clause |
 | **Flame** | 2D-pelimoottori ja animaatiot | MIT |
 | **Flutter Riverpod** | Reaktiivinen tilanhallinta | MIT |
 | **Equations** | Matemaattiset ratkaisijat | MIT |
-| **Oxygen** | Kevyt ECS-fysiikkamoottori | MIT |
 | **Flutter SVG** | Vektorigrafiikan renderöinti | MIT |
 | **Freezed** | Immuuttomat datamallit | MIT |
 | **Intl** | Kansainvälistyminen ja lokalisointi | BSD-3-Clause |
