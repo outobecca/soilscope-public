@@ -43,7 +43,7 @@ void main() {
         host.state.profile.layers.first.bulkDensity,
         closeTo(before * 0.9, 1e-9),
       );
-      expect(host.logs, ['Soil tilled.']);
+      expect(host.logs, ['event_soilTilled']);
       expect(host.logTimes, [host.state.timeElapsed]);
     });
 
@@ -58,7 +58,7 @@ void main() {
         host.state.profile.layers.first.waterContent,
         closeTo(before + 10 / 300, 1e-9),
       );
-      expect(host.logs, ['Irrigation applied (10 mm).']);
+      expect(host.logs, ['event_irrigationApplied|10']);
     });
 
     test('cover crop toggles and names the resulting state', () {
@@ -66,11 +66,11 @@ void main() {
 
       host.interventions.applyCoverCrop();
       expect(host.state.hasCoverCrop, isTrue);
-      expect(host.logs.last, 'Cover crop planted.');
+      expect(host.logs.last, 'event_coverCropPlanted');
 
       host.interventions.applyCoverCrop();
       expect(host.state.hasCoverCrop, isFalse);
-      expect(host.logs.last, 'Cover crop removed.');
+      expect(host.logs.last, 'event_coverCropRemoved');
       expect(host.writes, 2);
     });
 
@@ -94,7 +94,7 @@ void main() {
         host.state.profile.layers.last.nitrateContent,
         closeTo(before + 20, 1e-12),
       );
-      expect(host.logs, ['N applied to B.']);
+      expect(host.logs, ['event_nutrientApplied|N|B']);
     });
 
     test('a fertilizer mix falls back to the topsoil without a selection', () {
@@ -148,7 +148,7 @@ void main() {
         host.state.profile.layers.first.nitrateContent,
         closeTo(before + 5, 1e-12),
       );
-      expect(host.logs, ['N applied to A.']);
+      expect(host.logs, ['event_nutrientApplied|N|A']);
     });
 
     test('an atmosphere selection is not a soil layer', () {
@@ -276,19 +276,19 @@ void main() {
 
         host.interventions.setCoverCrop(true);
         expect(host.state.hasCoverCrop, isTrue);
-        expect(host.logs.last, 'Cover crop planted.');
+        expect(host.logs.last, 'event_coverCropPlanted');
 
         host.interventions.triggerHeatWave();
-        expect(host.logs.last, 'Heat wave!');
+        expect(host.logs.last, 'event_heatWave');
         expect(host.state.precipitation, 0.0);
 
         host.interventions.triggerFlashFlood();
-        expect(host.logs.last, 'Flash flood!');
-        expect(host.state.precipitation, greaterThan(0));
+        expect(host.logs.last, 'event_flashFlood');
+        expect(host.state.precipitation, 50.0);
 
         final beforeCarbon = host.state.profile.layers.first.organicCarbon;
         host.interventions.applyOrganicMatter();
-        expect(host.logs.last, 'Organic matter incorporated.');
+        expect(host.logs.last, 'event_organicMatterAdded');
         expect(
           host.state.profile.layers.first.organicCarbon,
           greaterThan(beforeCarbon),
@@ -296,7 +296,7 @@ void main() {
 
         final beforeWater = host.state.profile.layers.first.waterContent;
         host.interventions.applyDrainage();
-        expect(host.logs.last, 'Soil drained and re-aerated.');
+        expect(host.logs.last, 'event_soilDrained');
         expect(
           host.state.profile.layers.first.waterContent,
           lessThanOrEqualTo(beforeWater),

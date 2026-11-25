@@ -74,7 +74,7 @@ class SimulationInterventions {
     final next = SimulationActions.toggleCoverCrop(readState());
     apply(next);
     log(
-      'Cover crop ${next.hasCoverCrop ? "planted" : "removed"}.',
+      next.hasCoverCrop ? 'event_coverCropPlanted' : 'event_coverCropRemoved',
       next.timeElapsed,
     );
   }
@@ -88,7 +88,7 @@ class SimulationInterventions {
     final next = SimulationActions.toggleCoverCrop(current);
     apply(next);
     log(
-      'Cover crop ${next.hasCoverCrop ? "planted" : "removed"}.',
+      next.hasCoverCrop ? 'event_coverCropPlanted' : 'event_coverCropRemoved',
       next.timeElapsed,
     );
   }
@@ -112,14 +112,14 @@ class SimulationInterventions {
     leaveHistoryMode();
     final next = SimulationActions.triggerHeatWave(readState());
     apply(next);
-    log('Heat wave!', next.timeElapsed);
+    log('event_heatWave', next.timeElapsed);
   }
 
   void triggerFlashFlood() {
     leaveHistoryMode();
     final next = SimulationActions.triggerFlashFlood(readState());
     apply(next);
-    log('Flash flood!', next.timeElapsed);
+    log('event_flashFlood', next.timeElapsed);
   }
 
   void updateWeather(double temperature, double humidity) {
@@ -166,7 +166,7 @@ class SimulationInterventions {
     leaveHistoryMode();
     final next = SimulationActions.applyTillage(readState());
     apply(next);
-    log('Soil tilled.', next.timeElapsed);
+    log('event_soilTilled', next.timeElapsed);
     return true;
   }
 
@@ -178,7 +178,7 @@ class SimulationInterventions {
     );
     apply(next);
     log(
-      'Irrigation applied (${amountMm.toStringAsFixed(0)} mm).',
+      'event_irrigationApplied|${amountMm.toStringAsFixed(0)}',
       next.timeElapsed,
     );
   }
@@ -187,14 +187,14 @@ class SimulationInterventions {
     leaveHistoryMode();
     final next = SimulationActions.applyOrganicMatter(readState());
     apply(next);
-    log('Organic matter incorporated.', next.timeElapsed);
+    log('event_organicMatterAdded', next.timeElapsed);
   }
 
   void applyDrainage() {
     leaveHistoryMode();
     final next = SimulationActions.applyDrainage(readState());
     apply(next);
-    log('Soil drained and re-aerated.', next.timeElapsed);
+    log('event_soilDrained', next.timeElapsed);
   }
 
   /// Applies a one-tap fertilizer dose to the selected layer, falling back to
@@ -212,7 +212,7 @@ class SimulationInterventions {
       amount,
     );
     apply(next);
-    log('$symbol applied to $targetLayer.', next.timeElapsed);
+    log('event_nutrientApplied|$symbol|$targetLayer', next.timeElapsed);
   }
 
   /// Resolves the layer a nutrient application should target. A missing,
@@ -282,7 +282,9 @@ class SimulationInterventions {
         case 'clayFraction':
           return layer.copyWith(clayFraction: value);
         case 'organicCarbon':
-          return layer.copyWith(organicCarbon: value);
+          return layer.copyWith(
+            organicCarbon: value.clamp(0.0, ModelConfig.of('organicMatterMax')),
+          );
         case 'bulkDensity':
           return layer.copyWith(bulkDensity: value);
         case 'porosity':
@@ -305,9 +307,13 @@ class SimulationInterventions {
         case 'redoxPotential':
           return layer.copyWith(redoxPotential: value.clamp(-500.0, 800.0));
         case 'phosphateContent':
-          return layer.copyWith(phosphateContent: value);
+          return layer.copyWith(
+            phosphateContent: value.clamp(0.0, ModelConfig.of('phosphateMax')),
+          );
         case 'potassiumContent':
-          return layer.copyWith(potassiumContent: value);
+          return layer.copyWith(
+            potassiumContent: value.clamp(0.0, ModelConfig.of('potassiumMax')),
+          );
         default:
           return layer;
       }

@@ -1,9 +1,7 @@
 import 'dart:math' as math;
 import 'package:flame/components.dart';
-import 'package:oxygen/oxygen.dart' as ecs;
 import '../soil_scope_game.dart';
 import '../../../../domain/models/biophysical_state.dart';
-import '../../../../domain/models/plant.dart';
 import 'animated_plant_component.dart';
 import 'animated_microbe_component.dart';
 import 'animated_earthworm_component.dart';
@@ -11,68 +9,17 @@ import 'microbe_motility.dart';
 import 'visual_seed.dart';
 import 'scene_coordinate_mapper.dart';
 
-class PlantDataComponent extends ecs.Component<Plant> {
-  late Plant data;
-
-  @override
-  void init([Plant? data]) {
-    if (data != null) this.data = data;
-  }
-
-  // Required by Oxygen's PoolObject contract. Reuse always re-runs init with
-  // fresh data, so there is no transient field to clear here.
-  @override
-  void reset() {}
-}
-
-class MicrobeDataComponent extends ecs.Component<Map<String, dynamic>> {
-  late double x;
-  late double y;
-  late int seed;
-
-  @override
-  void init([Map<String, dynamic>? data]) {
-    if (data != null) {
-      x = data['x'] ?? 0.0;
-      y = data['y'] ?? 0.0;
-      seed = data['seed'] ?? 0;
-    }
-  }
-
-  // Required by Oxygen's PoolObject contract; init supplies fresh values on
-  // reuse, so no transient field needs clearing.
-  @override
-  void reset() {}
-}
-
-/// Manages biological entities using Oxygen ECS.
-/// Enforces strict population limits for simulation stability.
+/// Manages biological entities (plants, microbes, earthworms) on the Flame
+/// canvas while enforcing strict population limits for stability.
 class BiologicalEntitiesComponent extends Component
     with HasGameReference<SoilScopeGame> {
   final math.Random _random = visualRandom(const ['biological-entities']);
-  late ecs.World _ecsWorld;
-
 
   @override
   Future<void> onLoad() async {
     await super.onLoad();
-    _ecsWorld = ecs.World();
-    _ecsWorld.registerComponent<PlantDataComponent, Plant>(
-      () => PlantDataComponent(),
-    );
-    _ecsWorld.registerComponent<MicrobeDataComponent, Map<String, dynamic>>(
-      () => MicrobeDataComponent(),
-    );
-    _ecsWorld.init();
-
     final state = game.simulationState;
     if (state != null) updateState(state);
-  }
-
-  @override
-  void update(double dt) {
-    super.update(dt);
-    _ecsWorld.execute(dt);
   }
 
   void updateState(BiophysicalState state) {
@@ -110,9 +57,6 @@ class BiologicalEntitiesComponent extends Component
             size: Vector2.zero(),
           )..priority = 500,
         );
-
-        // Store in ECS World
-        _ecsWorld.createEntity().add<PlantDataComponent, Plant>(plant);
       }
     }
 

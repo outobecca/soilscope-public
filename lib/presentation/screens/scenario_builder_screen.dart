@@ -46,24 +46,44 @@ class _ScenarioBuilderScreenState extends ConsumerState<ScenarioBuilderScreen> w
   String _tutTitle = '';
   String _tutDesc = '';
 
+  late final TextEditingController _titleController;
+  late final TextEditingController _descController;
+  late final TextEditingController _tutTitleController;
+  late final TextEditingController _tutDescController;
+  bool _defaultsInitialized = false;
+
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    _titleController = TextEditingController();
+    _descController = TextEditingController();
+    _tutTitleController = TextEditingController();
+    _tutDescController = TextEditingController();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_defaultsInitialized) return;
+    _defaultsInitialized = true;
     final l10n = AppLocalizations.of(context)!;
-    if (_title.isEmpty) _title = l10n.scenarioTitle;
-    if (_desc.isEmpty) _desc = l10n.customScenarioDesc;
-    if (_tutTitle.isEmpty) _tutTitle = l10n.tutTargetLeaf;
-    if (_tutDesc.isEmpty) _tutDesc = l10n.transpirationDesc;
+    _title = l10n.scenarioTitle;
+    _desc = l10n.customScenarioDesc;
+    _tutTitle = l10n.tutTargetLeaf;
+    _tutDesc = l10n.transpirationDesc;
+    _titleController.text = _title;
+    _descController.text = _desc;
+    _tutTitleController.text = _tutTitle;
+    _tutDescController.text = _tutDesc;
   }
 
   @override
   void dispose() {
+    _titleController.dispose();
+    _descController.dispose();
+    _tutTitleController.dispose();
+    _tutDescController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -326,6 +346,7 @@ class _ScenarioBuilderScreenState extends ConsumerState<ScenarioBuilderScreen> w
       padding: const EdgeInsets.all(24),
       children: [
         TextField(
+          controller: _titleController,
           decoration: InputDecoration(
             labelText: l10n.scenarioNameLabel,
             border: const OutlineInputBorder(),
@@ -334,6 +355,7 @@ class _ScenarioBuilderScreenState extends ConsumerState<ScenarioBuilderScreen> w
         ),
         const SizedBox(height: 16),
         TextField(
+          controller: _descController,
           decoration: InputDecoration(
             labelText: l10n.descriptionLabel,
             border: const OutlineInputBorder(),
@@ -462,13 +484,13 @@ class _ScenarioBuilderScreenState extends ConsumerState<ScenarioBuilderScreen> w
         ),
         const SizedBox(height: 16),
         TextField(
-          controller: TextEditingController(text: _tutTitle),
+          controller: _tutTitleController,
           decoration: InputDecoration(labelText: l10n.tutTitleLabel),
           onChanged: (v) => _tutTitle = v,
         ),
         const SizedBox(height: 16),
         TextField(
-          controller: TextEditingController(text: _tutDesc),
+          controller: _tutDescController,
           decoration: InputDecoration(labelText: l10n.tutDescLabel),
           onChanged: (v) => _tutDesc = v,
         ),

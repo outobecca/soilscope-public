@@ -150,20 +150,53 @@ class Simulation extends _$Simulation {
   /// Used for the default profile on first launch and whenever a scenario is
   /// loaded, so a new scenario never inherits the previous run's clock, plants
   /// or history.
+  static double _weatherDouble(
+    Map<String, dynamic>? weather,
+    String key, {
+    required double fallback,
+    required double min,
+    required double max,
+  }) {
+    final raw = weather?[key];
+    if (raw is num && raw.isFinite) {
+      return raw.toDouble().clamp(min, max).toDouble();
+    }
+    return fallback;
+  }
+
   BiophysicalState _initialState(
     SoilProfile profile, {
     Scenario? scenario,
     bool isInitializing = false,
     double timeScale = 1.0,
   }) {
+    final weather = scenario?.weatherData;
     return BiophysicalState(
       profile: profile,
       plants: [seedPlant().copyWith(baseX: 0.5)],
       timeElapsed: 0,
-      precipitation: 0.0,
-      airTemperature: 293.15,
-      relativeHumidity: 0.5,
-      atmCO2: 0.017,
+      precipitation: _weatherDouble(
+        weather,
+        'precip',
+        fallback: 0.0,
+        min: 0.0,
+        max: 200.0,
+      ),
+      airTemperature: _weatherDouble(
+        weather,
+        'temp',
+        fallback: 293.15,
+        min: 253.15,
+        max: 333.15,
+      ),
+      relativeHumidity: _weatherDouble(
+        weather,
+        'rh',
+        fallback: 0.5,
+        min: 0.05,
+        max: 1.0,
+      ),
+      atmCO2: ModelConfig.of('atmCO2Default'),
       autoWeather: false,
       timeScale: timeScale,
       hasCoverCrop: false,
@@ -189,7 +222,7 @@ class Simulation extends _$Simulation {
     state = state.copyWith(isInitializing: false);
     ref
         .read(eventLogProvider.notifier)
-        .addEvent('Simulation engine failed to start.', state.timeElapsed);
+        .addEvent('event_engineStartFailed', state.timeElapsed);
   }
 
   Future<void> _initializeRuntime() async {
@@ -423,7 +456,11 @@ class Simulation extends _$Simulation {
       title: title,
       description: desc,
       initialProfile: state.profile,
-      weatherData: {},
+      weatherData: {
+        'precip': state.precipitation,
+        'temp': state.airTemperature,
+        'rh': state.relativeHumidity,
+      },
       objectives: [],
     );
   }

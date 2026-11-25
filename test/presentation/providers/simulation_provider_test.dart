@@ -11,6 +11,7 @@ import 'package:soilscope/domain/models/soil_layer.dart';
 import 'package:soilscope/domain/models/soil_profile.dart';
 import 'package:soilscope/domain/services/simulation_persistence.dart';
 import 'package:soilscope/domain/solvers/mycorrhiza_solver.dart';
+import 'package:soilscope/domain/solvers/simulation_engine.dart';
 import 'package:soilscope/presentation/providers/simulation_provider.dart';
 import 'package:soilscope/presentation/providers/simulation_session_provider.dart';
 import 'package:soilscope/presentation/providers/ui_state_provider.dart';
@@ -305,7 +306,7 @@ void main() {
             CultivationEvent(
               executionTime: 0,
               type: 'water',
-              amount: 0.001,
+              amount: 15.0,
               layerId: 'A1',
             ),
           ],
@@ -524,6 +525,56 @@ void main() {
       expect(decoded.mycorrhizaState?.rootColonization, 0.4);
       expect(decoded.mycorrhizaState?.fungalBiomass, 12.5);
       expect(decoded.mycorrhizaState?.layerHyphalDensities, [1.0, 2.0]);
+    });
+  });
+
+  group('weather data and autoWeather', () {
+    test('loadScenario applies weatherData and exportCurrentState preserves it', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(simulationProvider.notifier);
+
+      final wetScenario = _scenario('wet-weather').copyWith(
+        weatherData: const {'precip': 25.0, 'temp': 298.15, 'rh': 0.82},
+      );
+      notifier.loadScenario(wetScenario);
+
+      final loaded = container.read(simulationProvider);
+      expect(loaded.precipitation, 25.0);
+      expect(loaded.airTemperature, 298.15);
+      expect(loaded.relativeHumidity, 0.82);
+
+      final exported = notifier.exportCurrentState('Export', 'Desc');
+      expect(exported.weatherData['precip'], 25.0);
+      expect(exported.weatherData['temp'], 298.15);
+      expect(exported.weatherData['rh'], 0.82);
+    });
+
+    test('SimulationEngine applies mm/h precipitation across all substeps and supports deterministic autoWeather', () {
+      final base = BiophysicalState(
+        profile: _profile('rain'),
+        plants: const [],
+        timeElapsed: 0,
+        precipitation: 18.0,
+      );
+      final afterHour = SimulationEngine.tick(base, 3600.0);
+      expect(afterHour.precipitation, 18.0);
+      expect(
+        afterHour.profile.layers.first.waterContent,
+        greaterThan(base.profile.layers.first.waterContent),
+      );
+
+      final autoBase = base.copyWith(
+        precipitation: 0.0,
+        autoWeather: true,
+        timeElapsed: 32 * 3600.0, // inside synoptic shower window (30..36h)
+      );
+      final autoRunA = SimulationEngine.tick(autoBase, 600.0);
+      final autoRunB = SimulationEngine.tick(autoBase, 600.0);
+      expect(autoRunA.airTemperature, autoRunB.airTemperature);
+      expect(autoRunA.relativeHumidity, autoRunB.relativeHumidity);
+      expect(autoRunA.precipitation, greaterThan(0.0));
+      expect(autoRunA.precipitation, autoRunB.precipitation);
     });
   });
 }
