@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show PathMetric;
 import 'package:flame/components.dart';
 import 'package:flame/events.dart';
 import 'package:material_ui/material_ui.dart' hide PointerMoveEvent;
@@ -31,9 +30,6 @@ class AtmosphericFluxIndicator extends PositionComponent
 
   bool _isPinned = false;
   double _emissionTimer = 0.0;
-  PathMetric? _cachedMetric;
-  Offset? _cachedStart;
-  Offset? _cachedEnd;
   late final math.Random _random = visualRandom(['gas-flux', type.name]);
 
   double get fluxValue => _fluxValue;
@@ -222,9 +218,7 @@ class AtmosphericFluxIndicator extends PositionComponent
         }
       }
 
-      if (isCurved && startOffset != null && endOffset != null) {
-        _drawCurvedFlux(canvas, startOffset!, endOffset!, color, time, zoom);
-      } else {
+      if (!isCurved) {
         _drawFluxArrow(
           canvas,
           Offset.zero,
@@ -252,80 +246,6 @@ class AtmosphericFluxIndicator extends PositionComponent
         return const Color(0xFF4FC3F7);
       case FluxType.n2oEmission:
         return const Color(0xFFA855F7); // Purple/Violet for N2O
-    }
-  }
-
-  void _drawCurvedFlux(
-    Canvas canvas,
-    Offset start,
-    Offset end,
-    Color color,
-    double time,
-    double zoom,
-  ) {
-    final midX = (start.dx + end.dx) / 2;
-    final midY = (start.dy + end.dy) / 2;
-    final perpX = -(end.dy - start.dy) * 0.3;
-    final perpY = (end.dx - start.dx) * 0.3;
-    final controlPoint = Offset(midX + perpX, midY + perpY);
-
-    // Fade the path itself if flux is low
-    final double pathOpacity = (0.2 + _fluxValue).clamp(0.1, 0.6);
-    final paint = Paint()
-      ..color = color.withValues(alpha: pathOpacity)
-      ..strokeWidth = 1.5 / zoom
-      ..style = PaintingStyle.stroke;
-
-    final dashOffset = time * 35;
-    if (_cachedMetric == null || _cachedStart != start || _cachedEnd != end) {
-      final path = Path()
-        ..moveTo(start.dx, start.dy)
-        ..quadraticBezierTo(controlPoint.dx, controlPoint.dy, end.dx, end.dy);
-      final metrics = path.computeMetrics().toList(growable: false);
-      _cachedMetric = metrics.isEmpty ? null : metrics.first;
-      _cachedStart = start;
-      _cachedEnd = end;
-    }
-
-    final pathMetric = _cachedMetric;
-    if (pathMetric == null) return;
-    final pathLength = pathMetric.length;
-    if (pathLength <= 0) return;
-
-    const dashWidth = 10.0;
-    const dashSpace = 12.0;
-    double currentDist = dashOffset % (dashWidth + dashSpace);
-
-    while (currentDist < pathLength) {
-      final startDist = currentDist.clamp(0.0, pathLength);
-      final endDist = (currentDist + dashWidth).clamp(0.0, pathLength);
-      if (endDist > startDist) {
-        // Comet effect: vary opacity along the path
-        final double distFactor = (currentDist / pathLength).clamp(0.2, 1.0);
-        paint.color = color.withValues(alpha: pathOpacity * distFactor);
-        canvas.drawPath(pathMetric.extractPath(startDist, endDist), paint);
-      }
-      currentDist += dashWidth + dashSpace;
-    }
-
-    // Arrow head
-    if (pathLength > 1) {
-      final tangent = pathMetric.getTangentForOffset(pathLength - 1);
-      if (tangent != null) {
-        final angle = math.atan2(tangent.vector.dy, tangent.vector.dx);
-        canvas.save();
-        canvas.translate(end.dx, end.dy);
-        canvas.rotate(angle);
-        canvas.drawPath(
-          Path()
-            ..moveTo(0, 0)
-            ..lineTo(-7 / zoom, -3.5 / zoom)
-            ..lineTo(-7 / zoom, 3.5 / zoom)
-            ..close(),
-          Paint()..color = color.withValues(alpha: 0.8 * pathOpacity),
-        );
-        canvas.restore();
-      }
     }
   }
 
@@ -381,11 +301,7 @@ class AtmosphericFluxIndicator extends PositionComponent
 
   @override
   bool containsLocalPoint(Vector2 point) {
-    if (isCurved && startOffset != null && endOffset != null) {
-      // Create a rect that encompasses the curve with generous margin
-      final rect = Rect.fromPoints(startOffset!, endOffset!).inflate(24);
-      return rect.contains(point.toOffset());
-    }
+    if (isCurved) return false;
     return point.length < 24.0;
   }
 

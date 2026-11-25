@@ -8456,6 +8456,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'mol/m³'**
   String get nitrogenUnitGas;
+
+  /// No description provided for @event_coverCropPlanted.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover crop planted.'**
+  String get event_coverCropPlanted;
+
+  /// No description provided for @event_coverCropRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover crop removed.'**
+  String get event_coverCropRemoved;
+
+  /// No description provided for @event_heatWave.
+  ///
+  /// In en, this message translates to:
+  /// **'Heat wave triggered.'**
+  String get event_heatWave;
+
+  /// No description provided for @event_flashFlood.
+  ///
+  /// In en, this message translates to:
+  /// **'Flash flood triggered.'**
+  String get event_flashFlood;
+
+  /// No description provided for @event_soilTilled.
+  ///
+  /// In en, this message translates to:
+  /// **'Soil tilled.'**
+  String get event_soilTilled;
+
+  /// No description provided for @event_irrigationApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Irrigation applied ({amount} mm).'**
+  String event_irrigationApplied(String amount);
+
+  /// No description provided for @event_organicMatterAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Organic matter incorporated.'**
+  String get event_organicMatterAdded;
+
+  /// No description provided for @event_soilDrained.
+  ///
+  /// In en, this message translates to:
+  /// **'Soil drained and re-aerated.'**
+  String get event_soilDrained;
+
+  /// No description provided for @event_nutrientApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'{symbol} applied to layer {layer}.'**
+  String event_nutrientApplied(String symbol, String layer);
+
+  /// No description provided for @event_engineStartFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulation engine failed to start.'**
+  String get event_engineStartFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

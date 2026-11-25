@@ -8,6 +8,7 @@ import 'soil_component_mixin.dart';
 import 'cycle_highlight_mixin.dart';
 import 'animation_clock.dart';
 import 'animation_math.dart';
+import 'canvas_hit_testing.dart';
 
 /// Visualizes the moving water front during infiltration events.
 class WettingFrontComponent extends Component
@@ -107,12 +108,49 @@ class WettingFrontComponent extends Component
     );
   }
 
+  /// Rendered droplet indicator positions inside the simulated soil column.
+  List<Vector2> dropletPointsAt(double time) {
+    final state = game.displayedState;
+    if (state.profile.layers.isEmpty) return const [];
+    if (!_frontVisible && state.precipitation <= 0) return const [];
+
+    final zoom = game.camera.viewfinder.zoom;
+    final points = <Vector2>[];
+    for (
+      double x = backgroundX + 25;
+      x < backgroundX + backgroundWidth;
+      x += 65
+    ) {
+      if (x < simulationX || x > simulationX + simulationWidth) continue;
+      final seed = x.toInt();
+      final progress = ((time * 0.8 + seed * 0.13) % 2.0) / 2.0;
+      final waveYOffset =
+          (math.sin(x * 0.02 + time * 0.5) * 12 +
+              math.sin(x * 0.08 - time * 1.2) * 5) /
+          zoom;
+      if (waveYOffset < 0) continue;
+      final dropY = _lastFrontY + waveYOffset + (progress * progress) * 40.0;
+      points.add(Vector2(x + math.sin(time * 2 + seed) * 2, dropY));
+    }
+    return points;
+  }
+
   @override
   bool containsLocalPoint(Vector2 point) {
-    if (point.x < simulationX || point.x > simulationX + simulationWidth) {
-      return false;
+    final tips = dropletPointsAt(game.currentTime());
+    if (tips.isEmpty) return false;
+
+    final hitRadius = CanvasHitTesting.worldRadius(
+      zoom: game.camera.viewfinder.zoom,
+      screenRadius: 12,
+      visualWorldRadius: 4,
+      minWorld: 4,
+      maxWorld: 14,
+    );
+    for (final tip in tips) {
+      if (point.distanceTo(tip) <= hitRadius) return true;
     }
-    return (point.y - _lastFrontY).abs() < 28;
+    return false;
   }
 
   @override

@@ -4250,4 +4250,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get nitrogenUnitGas => 'mol/m³';
+
+  @override
+  String get event_coverCropPlanted => 'Cover crop planted.';
+
+  @override
+  String get event_coverCropRemoved => 'Cover crop removed.';
+
+  @override
+  String get event_heatWave => 'Heat wave triggered.';
+
+  @override
+  String get event_flashFlood => 'Flash flood triggered.';
+
+  @override
+  String get event_soilTilled => 'Soil tilled.';
+
+  @override
+  String event_irrigationApplied(String amount) {
+    return 'Irrigation applied ($amount mm).';
+  }
+
+  @override
+  String get event_organicMatterAdded => 'Organic matter incorporated.';
+
+  @override
+  String get event_soilDrained => 'Soil drained and re-aerated.';
+
+  @override
+  String event_nutrientApplied(String symbol, String layer) {
+    return '$symbol applied to layer $layer.';
+  }
+
+  @override
+  String get event_engineStartFailed => 'Simulation engine failed to start.';
 }

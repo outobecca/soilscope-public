@@ -1172,10 +1172,10 @@ class AppLocalizationsFi extends AppLocalizations {
   String get organicHorizon => 'Orgaaninen';
 
   @override
-  String get topsoilHorizon => 'Ruokamulta';
+  String get topsoilHorizon => 'Pintakerros';
 
   @override
-  String get subsoilHorizon => 'Jankko';
+  String get subsoilHorizon => 'Rikastumiskerros';
 
   @override
   String get parentMaterialHorizon => 'Pohjamaa';
@@ -1205,7 +1205,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get cambium => 'Jälsi';
 
   @override
-  String get xylem => 'XYLEEMI';
+  String get xylem => 'KSYLEEMI';
 
   @override
   String get rootHair => 'Juurikarva';
@@ -1716,10 +1716,10 @@ class AppLocalizationsFi extends AppLocalizations {
   String get leachingDesc => 'Ravinteet (erityisesti nitraatti) huuhtoutuvat sadeveden mukana pohjaveteen. Taloudellinen tappio ja ympäristöriski.';
 
   @override
-  String get topsoilDesc => 'Ruokamulta on maan biologisesti aktiivisin kerros. Suurin osa mikrobeista ja maaperäeliöistä elää täällä. Orgaaninen aines hajoaa humukseksi ja ravinteet kiertävät nopeimmin. Juuret ottavat suurimman osan ravinteistaan tästä kerroksesta.';
+  String get topsoilDesc => 'Pintakerros (O/A-horisontti) on maan biologisesti aktiivisin kerros. Suurin osa mikrobeista ja maaperäeliöistä elää täällä. Orgaaninen aines hajoaa humukseksi ja ravinteet kiertävät nopeimmin. Juuret ottavat suurimman osan ravinteistaan tästä kerroksesta.';
 
   @override
-  String get subsoilDesc => 'Jankkoon kertyy ylhäältä huuhtoutuneita savi-, rauta- ja alumiinioksideja. Kerros on usein tiiviimpi ja saattaa rajoittaa veden läpäisevyyttä. Juuret tunkeutuvat tänne etsiessään vettä ja ravinteita, mutta biologinen aktiivisuus on vähäisempää.';
+  String get subsoilDesc => 'Rikastumiskerrokseen (B-horisontti) kertyy ylhäältä huuhtoutuneita savi-, rauta- ja alumiinioksideja. Kerros on usein tiiviimpi ja saattaa rajoittaa veden läpäisevyyttä. Juuret tunkeutuvat tänne etsiessään vettä ja ravinteita, mutta biologinen aktiivisuus on vähäisempää.';
 
   @override
   String get parentMaterialDesc => 'Pohjamaa on vähiten rapautunut maakerros, joka koostuu kallioperästä irronneesta aineksesta. Biologinen aktiivisuus on vähäistä, mutta kerros toimii varastona vedelle ja mineraalien lähteenä pitkällä aikavälillä.';
@@ -2761,7 +2761,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get teachingKey => 'OPETUSLEGENDA';
 
   @override
-  String get xylemTissue => 'Xyleemi (Vesi YLÖS)';
+  String get xylemTissue => 'Ksyleemi (Vesi YLÖS)';
 
   @override
   String get phloemTissue => 'Floeemi (Sokeri ALAS)';
@@ -4250,4 +4250,38 @@ class AppLocalizationsFi extends AppLocalizations {
 
   @override
   String get nitrogenUnitGas => 'mol/m³';
+
+  @override
+  String get event_coverCropPlanted => 'Kerääjäkasvi kylvetty.';
+
+  @override
+  String get event_coverCropRemoved => 'Kerääjäkasvi poistettu.';
+
+  @override
+  String get event_heatWave => 'Helleaalto käynnistetty.';
+
+  @override
+  String get event_flashFlood => 'Rankkasade käynnistetty.';
+
+  @override
+  String get event_soilTilled => 'Maa muokattu.';
+
+  @override
+  String event_irrigationApplied(String amount) {
+    return 'Kastelu suoritettu ($amount mm).';
+  }
+
+  @override
+  String get event_organicMatterAdded => 'Orgaanista ainesta lisätty.';
+
+  @override
+  String get event_soilDrained => 'Maa salaojitettu ja ilmastettu.';
+
+  @override
+  String event_nutrientApplied(String symbol, String layer) {
+    return '$symbol lisätty kerrokseen $layer.';
+  }
+
+  @override
+  String get event_engineStartFailed => 'Simulaatiomoottorin käynnistys epäonnistui.';
 }

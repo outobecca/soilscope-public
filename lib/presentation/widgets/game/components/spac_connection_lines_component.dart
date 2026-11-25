@@ -92,10 +92,11 @@ class SPACConnectionLinesComponent extends Component
       time,
       dashLen: 4,
       gapLen: 6,
-      alpha: (isNitrogenCycleMode ? 0.6 : 0.2) * transpirationRate * zoomLOD,
+      alpha: (isNitrogenCycleMode ? 0.6 : 0.35 * transpirationRate) * zoomLOD,
       label: isNitrogenCycleMode
           ? (zoom > 1.2 ? 'N-${game.l10n.transport.toUpperCase()}' : null)
           : (zoom > 1.2 ? game.l10n.xylem : null),
+      labelOffset: Offset(58 / zoom, 0),
       reverse: true, // Upward flow
       showArrow: true,
       zoom: zoom,
@@ -174,67 +175,7 @@ class SPACConnectionLinesComponent extends Component
       );
     }
 
-    // 6. Gas Exchange Flows (CO2 & O2 & N2O)
-    // Connecting canopy to atmospheric indicators. The vertical clearance is
-    // kept constant on screen rather than growing when the user zooms in.
-    final atmosphericOffset = 120 * invZoom;
-    final co2UptakePos = Offset(
-      soilX + soilColumnWidth * 0.35,
-      surfaceY - atmosphericOffset,
-    );
-    final o2ProductionPos = Offset(
-      soilX + soilColumnWidth * 0.65,
-      surfaceY - atmosphericOffset,
-    );
-    final n2oEmissionPos = Offset(
-      soilX + soilColumnWidth * 0.2,
-      surfaceY - atmosphericOffset,
-    );
-
-    // CO2 Atmosphere -> Canopy
-    _drawDashedConnection(
-      canvas,
-      co2UptakePos,
-      canopyTop.toOffset(),
-      const Color(0xFFEC4899), // Pink (CO2)
-      time,
-      dashLen: 4,
-      gapLen: 8,
-      alpha: (isNitrogenCycleMode ? 0.05 : 0.2) * zoomLOD,
-      showArrow: true,
-      zoom: zoom,
-    );
-
-    // O2 Canopy -> Atmosphere
-    _drawDashedConnection(
-      canvas,
-      canopyTop.toOffset(),
-      o2ProductionPos,
-      const Color(0xFF10B981), // Green (O2)
-      time,
-      dashLen: 4,
-      gapLen: 8,
-      alpha: (isNitrogenCycleMode ? 0.05 : 0.2) * zoomLOD,
-      showArrow: true,
-      zoom: zoom,
-    );
-
-    // N2O Atmosphere <- Soil
-    _drawDashedConnection(
-      canvas,
-      Offset(soilX + soilColumnWidth * 0.2, surfaceY),
-      n2oEmissionPos,
-      const Color(0xFFA855F7), // Purple (N2O)
-      time,
-      dashLen: 3,
-      gapLen: 12,
-      alpha: (isNitrogenCycleMode ? 0.8 : 0.15) * zoomLOD,
-      showArrow: true,
-      label: zoom > 1.2 ? game.l10n.n2oEmissionTitle : null,
-      zoom: zoom,
-    );
-
-    // Soil Respiration (Root zone -> Surface)
+    // 6. Soil Respiration (Root zone -> Surface)
     _drawDashedConnection(
       canvas,
       Offset(plantCenterX, surfaceY + 40 * invZoom),
@@ -264,6 +205,7 @@ class SPACConnectionLinesComponent extends Component
     double gapLen = 8,
     double alpha = 0.3,
     String? label,
+    Offset labelOffset = Offset.zero,
     bool showArrow = false,
     bool reverse = false,
     required double zoom,
@@ -367,36 +309,60 @@ class SPACConnectionLinesComponent extends Component
       _drawArrowHead(canvas, arrowPos, unitX, unitY, color.withValues(alpha: alpha * 2));
     }
 
-    // 5. Label (Monospaced Tech Style)
-    if (label != null) {
-      final mid = Offset((start.dx + end.dx) / 2, (start.dy + end.dy) / 2);
+    // 5. Label (High-contrast pill, only shown for active pathways so dimmed
+    // lines do not leave ghostly dark rectangles across the canvas)
+    if (label != null && alpha >= 0.25) {
+      final mid =
+          Offset((start.dx + end.dx) / 2, (start.dy + end.dy) / 2) +
+          labelOffset;
       final visible = _visibleWorldRect(zoom);
       final margin = 10 / zoom;
+      final padH = 6 / zoom;
+      final padV = 2.5 / zoom;
+      final textColor = Color.lerp(color, Colors.white, 0.55)!.withValues(
+        alpha: 0.96,
+      );
       final tp = TextPainter(
         text: TextSpan(
           text: label,
           style: TextStyle(
-            color: color.withValues(alpha: alpha * 1.5),
-            fontSize: 12 / zoom,
-            fontWeight: FontWeight.bold,
+            color: textColor,
+            fontSize: 11 / zoom,
+            fontWeight: FontWeight.w700,
             fontFamily: 'monospace',
-            letterSpacing: 1.2 / zoom,
-            backgroundColor: Colors.black.withValues(alpha: 0.2),
+            letterSpacing: 0.9 / zoom,
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
+      final pillWidth = tp.width + padH * 2;
+      final pillHeight = tp.height + padV * 2;
       final minX = visible.left + margin;
-      final maxX = visible.right - tp.width - margin;
+      final maxX = visible.right - pillWidth - margin;
       final minY = visible.top + margin;
-      final maxY = visible.bottom - tp.height - margin;
-      final labelX = maxX < minX
+      final maxY = visible.bottom - pillHeight - margin;
+      final pillX = maxX < minX
           ? minX
-          : (mid.dx - tp.width / 2).clamp(minX, maxX).toDouble();
-      final labelY = maxY < minY
+          : (mid.dx - pillWidth / 2).clamp(minX, maxX).toDouble();
+      final pillY = maxY < minY
           ? minY
-          : (mid.dy - tp.height / 2).clamp(minY, maxY).toDouble();
-      tp.paint(canvas, Offset(labelX, labelY));
+          : (mid.dy - pillHeight / 2).clamp(minY, maxY).toDouble();
+      final pillRect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(pillX, pillY, pillWidth, pillHeight),
+        Radius.circular(4 / zoom),
+      );
+      canvas.drawRRect(
+        pillRect,
+        Paint()..color = const Color(0xD90F172A),
+      );
+      canvas.drawRRect(
+        pillRect,
+        Paint()
+          ..color = color.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8 / zoom,
+      );
+      tp.paint(canvas, Offset(pillX + padH, pillY + padV));
     }
   }
 

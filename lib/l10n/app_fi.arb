@@ -496,8 +496,8 @@
   "biogeochemical": "Biogeokemiallinen",
   "soilProfile": "Maaprofiili",
   "organicHorizon": "Orgaaninen",
-  "topsoilHorizon": "Ruokamulta",
-  "subsoilHorizon": "Jankko",
+  "topsoilHorizon": "Pintakerros",
+  "subsoilHorizon": "Rikastumiskerros",
   "parentMaterialHorizon": "Pohjamaa",
   "bedrockHorizon": "Kallio",
   "cuticle": "Vahakerros",
@@ -507,7 +507,7 @@
   "epidermis": "Päällysketto",
   "phloem": "Nila",
   "cambium": "Jälsi",
-  "xylem": "XYLEEMI",
+  "xylem": "KSYLEEMI",
   "rootHair": "Juurikarva",
   "cortex": "Kuorisolukko",
   "casparianStrip": "Casparyn vyö",
@@ -677,8 +677,8 @@
   "solarRadiationDesc": "Valo tarjoaa energian fotosynteesiin. Klorofylli absorboi PAR-säteilyä (400-700 nm).",
   "leachingTitle": "Huuhtoutuminen",
   "leachingDesc": "Ravinteet (erityisesti nitraatti) huuhtoutuvat sadeveden mukana pohjaveteen. Taloudellinen tappio ja ympäristöriski.",
-  "topsoilDesc": "Ruokamulta on maan biologisesti aktiivisin kerros. Suurin osa mikrobeista ja maaperäeliöistä elää täällä. Orgaaninen aines hajoaa humukseksi ja ravinteet kiertävät nopeimmin. Juuret ottavat suurimman osan ravinteistaan tästä kerroksesta.",
-  "subsoilDesc": "Jankkoon kertyy ylhäältä huuhtoutuneita savi-, rauta- ja alumiinioksideja. Kerros on usein tiiviimpi ja saattaa rajoittaa veden läpäisevyyttä. Juuret tunkeutuvat tänne etsiessään vettä ja ravinteita, mutta biologinen aktiivisuus on vähäisempää.",
+  "topsoilDesc": "Pintakerros (O/A-horisontti) on maan biologisesti aktiivisin kerros. Suurin osa mikrobeista ja maaperäeliöistä elää täällä. Orgaaninen aines hajoaa humukseksi ja ravinteet kiertävät nopeimmin. Juuret ottavat suurimman osan ravinteistaan tästä kerroksesta.",
+  "subsoilDesc": "Rikastumiskerrokseen (B-horisontti) kertyy ylhäältä huuhtoutuneita savi-, rauta- ja alumiinioksideja. Kerros on usein tiiviimpi ja saattaa rajoittaa veden läpäisevyyttä. Juuret tunkeutuvat tänne etsiessään vettä ja ravinteita, mutta biologinen aktiivisuus on vähäisempää.",
   "parentMaterialDesc": "Pohjamaa on vähiten rapautunut maakerros, joka koostuu kallioperästä irronneesta aineksesta. Biologinen aktiivisuus on vähäistä, mutta kerros toimii varastona vedelle ja mineraalien lähteenä pitkällä aikavälillä.",
   "genericLayerDesc": "Tämä maakerros sisältää eri raekokoja ja orgaanista ainesta. Kerroksen ominaisuudet vaikuttavat vedenpidätyskykyyn, ilmanvaihtoon ja juurten kasvuun.",
   "organicHorizonDesc": "Orgaaninen kerros koostuu hajoavasta kasvi- ja eläinaineksesta. Korkea hiilipitoisuus ja biologinen aktiivisuus.",
@@ -1082,7 +1082,7 @@
   "dryBulbTemp": "Kuivalämpötila (°C)",
   "humidityRatio": "Kosteussuhde (kg/kg)",
   "teachingKey": "OPETUSLEGENDA",
-  "xylemTissue": "Xyleemi (Vesi YLÖS)",
+  "xylemTissue": "Ksyleemi (Vesi YLÖS)",
   "phloemTissue": "Floeemi (Sokeri ALAS)",
   "waterMineralsFlow": "Vesi & Ravinnevirtaus",
   "energyCarbonFlow": "Energia & Hiilivirtaus",
@@ -1630,5 +1630,32 @@
   "nitrogenProcessFixation": "N₂-sidonta",
   "nitrogenProcessFixationDesc": "vapaat ja symbioottiset mikrobit sitovat N₂:ta ilmasta maahan.",
   "nitrogenUnitMass": "mg/kg",
-  "nitrogenUnitGas": "mol/m³"
+  "nitrogenUnitGas": "mol/m³",
+  "event_coverCropPlanted": "Kerääjäkasvi kylvetty.",
+  "event_coverCropRemoved": "Kerääjäkasvi poistettu.",
+  "event_heatWave": "Helleaalto käynnistetty.",
+  "event_flashFlood": "Rankkasade käynnistetty.",
+  "event_soilTilled": "Maa muokattu.",
+  "event_irrigationApplied": "Kastelu suoritettu ({amount} mm).",
+  "@event_irrigationApplied": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "event_organicMatterAdded": "Orgaanista ainesta lisätty.",
+  "event_soilDrained": "Maa salaojitettu ja ilmastettu.",
+  "event_nutrientApplied": "{symbol} lisätty kerrokseen {layer}.",
+  "@event_nutrientApplied": {
+    "placeholders": {
+      "symbol": {
+        "type": "String"
+      },
+      "layer": {
+        "type": "String"
+      }
+    }
+  },
+  "event_engineStartFailed": "Simulaatiomoottorin käynnistys epäonnistui."
 }

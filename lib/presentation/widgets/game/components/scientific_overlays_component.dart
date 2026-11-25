@@ -417,12 +417,15 @@ class ScientificOverlaysComponent extends Component
     final zoom = game.camera.viewfinder.zoom;
     final boundaryTp = _textPainter(
       game.l10n.surfaceLabel.toUpperCase(),
-      color: const Color(0xFF8B5CF6),
+      color: const Color(0xFF7C3AED),
       fontSize: _labelTextSize,
       bold: true,
     );
     final textWidth = boundaryTp.width / zoom;
-    final minX = math.max(soilX + 10 / zoom, visible.left + 8 / zoom);
+    final textHeight = boundaryTp.height / zoom;
+    // Place past the 0cm depth rail and above the grass strip so the two
+    // labels never collide.
+    final minX = math.max(soilX + 56 / zoom, visible.left + 8 / zoom);
     final maxX = math.max(
       minX,
       math.min(
@@ -430,11 +433,11 @@ class ScientificOverlaysComponent extends Component
         visible.right - textWidth - 8 / zoom,
       ),
     );
-    final labelX = (soilX + 10 / zoom).clamp(minX, maxX).toDouble();
+    final labelX = (soilX + 56 / zoom).clamp(minX, maxX).toDouble();
     _paintText(
       canvas,
       boundaryTp,
-      Offset(labelX, surfaceY - boundaryTp.height / zoom - 2 / zoom),
+      Offset(labelX, surfaceY - textHeight - 10 / zoom),
       zoom,
     );
   }
