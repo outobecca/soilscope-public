@@ -236,8 +236,8 @@ class ProcessMagnifierComponent extends PositionComponent
        final scanlinePaint = (_scanlinePaint..color = Colors.cyanAccent.withValues(alpha: 0.1 * _opacity));
        final yPos = center.dy - (radius * renderScale) + (_scanlineOffset / 240) * (radius * 2 * renderScale);
        canvas.drawLine(
-         Offset(center.dx - radius * renderScale * 0.8, yPos), 
-         Offset(center.dx + radius * renderScale * 0.8, yPos), 
+         Offset(center.dx - radius * renderScale * 0.8, yPos),
+         Offset(center.dx + radius * renderScale * 0.8, yPos),
          scanlinePaint,
        );
     }
