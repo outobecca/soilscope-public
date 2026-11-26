@@ -136,11 +136,7 @@ class InspectionTargetComponent extends PositionComponent
         game.ref.read(simulationSessionProvider.notifier).toggleMicroscope();
       }
       game.ref.read(simulationSessionProvider.notifier).selectInspector(type.name);
-      if (game.camera.viewport.size.x < 700) {
-        game.ref.read(uIStateProvider.notifier).clearHoverInfo();
-      } else {
-        _showInspectionInfo(pinned: true);
-      }
+      _showInspectionInfo(pinned: true);
     } else {
       game.ref.read(simulationSessionProvider.notifier).selectInspector(null);
       game.ref.read(uIStateProvider.notifier).setHoverInfo(null);

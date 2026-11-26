@@ -181,10 +181,33 @@ extension _PlantVisuals on AnimatedPlantComponent {
     double shootScale,
     double turgor,
   ) {
+    final parFactor = (_solarRadiation / 700.0).clamp(0.15, 1.0);
+    final activity = (turgor * parFactor * _smoothVitality).clamp(0.1, 1.0);
+    final pulse = 0.85 + 0.15 * math.sin(game.currentTime() * (2.0 + activity * 4.0));
+    final tipColor = Color.lerp(
+      const Color(0xFFFDE047),
+      const Color(0xFF6EE7B7),
+      _smoothVitality.clamp(0.0, 1.0),
+    )!;
+
     _tipGlowPaint
-      ..color = const Color(0xFFA7F3D0).withValues(alpha: 0.3 * turgor)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
-    canvas.drawCircle(Offset(topX, topY), 8.0 * shootScale, _tipGlowPaint);
+      ..color = tipColor.withValues(alpha: (0.18 + 0.35 * activity) * pulse)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
+    canvas.drawCircle(
+      Offset(topX, topY),
+      (6.0 + 5.0 * activity) * shootScale * pulse,
+      _tipGlowPaint,
+    );
+
+    // Visible apical bud cap
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(topX, topY - 2.0 * shootScale),
+        width: 5.5 * shootScale,
+        height: 8.5 * shootScale,
+      ),
+      Paint()..color = tipColor.withValues(alpha: 0.9),
+    );
   }
 
   void _drawLabels(
@@ -240,14 +263,17 @@ extension _PlantVisuals on AnimatedPlantComponent {
   }) {
     final plant = _plantData;
     final biomass = plant?.totalBiomass ?? 500.0;
+    final waterStress = plant?.waterStressIndex ?? 0.0;
 
-    // Vitality-based coloring: Deep emerald to healthy lime
+    // Vitality-based coloring: nitrogen status, turgor, and senescence
     final chlorophyllDensity =
-        (turgor * 0.7 + (biomass / 2000).clamp(0.0, 0.3));
+        (_smoothVitality * 0.7 + (biomass / 2000).clamp(0.0, 0.3)) *
+        (1.0 - _senescence * 0.5) *
+        (1.0 - waterStress * 0.35);
     final baseColor = Color.lerp(
-      const Color(0xFF451A03),
+      const Color(0xFF78350F),
       const Color(0xFF065F46),
-      chlorophyllDensity,
+      chlorophyllDensity.clamp(0.0, 1.0),
     )!;
     final color = Color.lerp(baseColor, const Color(0xFF10B981), turgor)!;
 
@@ -280,8 +306,9 @@ extension _PlantVisuals on AnimatedPlantComponent {
 
       centers.add(Offset(currentX, currentY));
 
-      // Allometric scaling: stem is thicker at base
-      final width = (12.0 * (1.1 - t * 0.75)) * scale;
+    // Allometric scaling: stem is thicker at base and subtly reflects turgor
+    final turgorGirth = 0.82 + 0.18 * turgor;
+    final width = (12.0 * (1.1 - t * 0.75)) * scale * turgorGirth;
       widths.add(width);
 
       double dx, dy;
@@ -384,6 +411,67 @@ extension _PlantVisuals on AnimatedPlantComponent {
         }
       }
       canvas.drawPath(vPath, vascularPaint);
+    }
+
+    // Live vascular flow pulses inside the stem:
+    // - Xylem (cyan/amber) rises upward with water & nitrogen uptake
+    // - Phloem (emerald-gold) descends downward with photosynthesis (PAR * gs)
+    if (plant != null && centers.length >= 2) {
+      final time = game.currentTime();
+      final transpMmH = plant.actualTranspiration * 3.6e6;
+      final xylemIntensity = (transpMmH * 1.5 + plant.waterUptake * 8.0 + plant.nitrogenUptake * 2.0)
+          .clamp(0.0, 1.0);
+      final photoIntensity =
+          ((_solarRadiation / 750.0) * (plant.stomatalConductance / 0.25).clamp(0.1, 1.5) * turgor)
+              .clamp(0.0, 1.0);
+
+      if (xylemIntensity > 0.04) {
+        final xylemColor = plant.nitrogenUptake > 0.05
+            ? Color.lerp(const Color(0xFF38BDF8), const Color(0xFFFBBF24), 0.35)!
+            : const Color(0xFF38BDF8);
+        final pulsePaint = Paint()
+          ..color = xylemColor.withValues(alpha: (0.25 + 0.65 * xylemIntensity).clamp(0.0, 0.9))
+          ..style = PaintingStyle.fill;
+        final speed = 0.18 + xylemIntensity * 0.55;
+        const pulseCount = 5;
+        for (int p = 0; p < pulseCount; p++) {
+          final frac = (time * speed + p / pulseCount) % 1.0;
+          final idx = (frac * (centers.length - 1)).clamp(0.0, centers.length - 1.0);
+          final i0 = idx.floor();
+          final i1 = math.min(i0 + 1, centers.length - 1);
+          final localT = idx - i0;
+          final pt = Offset.lerp(centers[i0], centers[i1], localT)!;
+          final w = lerpDouble(widths[i0], widths[i1], localT)!;
+          canvas.drawCircle(
+            Offset(pt.dx - w * 0.28, pt.dy),
+            (1.6 + 1.4 * xylemIntensity) * scale.clamp(0.5, 1.4),
+            pulsePaint,
+          );
+        }
+      }
+
+      if (photoIntensity > 0.05) {
+        final phloemPaint = Paint()
+          ..color = const Color(0xFF86EFAC).withValues(alpha: (0.2 + 0.65 * photoIntensity).clamp(0.0, 0.85))
+          ..style = PaintingStyle.fill;
+        final speed = 0.14 + photoIntensity * 0.45;
+        const pulseCount = 4;
+        for (int p = 0; p < pulseCount; p++) {
+          // Downward flow: 1.0 -> 0.0
+          final frac = 1.0 - ((time * speed + p / pulseCount) % 1.0);
+          final idx = (frac * (centers.length - 1)).clamp(0.0, centers.length - 1.0);
+          final i0 = idx.floor();
+          final i1 = math.min(i0 + 1, centers.length - 1);
+          final localT = idx - i0;
+          final pt = Offset.lerp(centers[i0], centers[i1], localT)!;
+          final w = lerpDouble(widths[i0], widths[i1], localT)!;
+          canvas.drawCircle(
+            Offset(pt.dx + w * 0.28, pt.dy),
+            (1.5 + 1.3 * photoIntensity) * scale.clamp(0.5, 1.4),
+            phloemPaint,
+          );
+        }
+      }
     }
 
     // Specular highlight for cylindrical look
@@ -1447,8 +1535,23 @@ extension _PlantVisuals on AnimatedPlantComponent {
     _leafGradientPaint.shader = leafGradient;
     canvas.drawPath(path, _leafGradientPaint);
 
-    // Midrib (Main Vein)
-    _veinPaint.strokeWidth = 1.4 * scale;
+    // Midrib (Main Vein) — glows softly with live photosynthesis activity
+    final plant = _plantData;
+    final photoActivity = plant == null
+        ? 0.0
+        : ((_solarRadiation / 800.0) *
+                (plant.stomatalConductance / 0.25).clamp(0.0, 1.2) *
+                turgor)
+            .clamp(0.0, 1.0);
+    _veinPaint
+      ..color = photoActivity > 0.15
+          ? Color.lerp(
+              Colors.black.withValues(alpha: 0.15),
+              const Color(0xFFBBF7D0).withValues(alpha: 0.75),
+              photoActivity * 0.75,
+            )!
+          : Colors.black.withValues(alpha: 0.15)
+      ..strokeWidth = 1.4 * scale;
     canvas.drawLine(Offset.zero, Offset(leafLen * 0.9, 0), _veinPaint);
 
     // Lateral veins (Secondary)

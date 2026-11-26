@@ -738,9 +738,13 @@ class AnimatedPlantComponent extends PositionComponent
       );
 
       final currentHeight = 450.0 * shootScale; // Increased from 320
-      // Movement is disabled to ensure perfect anchoring with inspection hotspots
-      const droopAngle = 0.0;
-      const sway = 0.0;
+      // Gentle turgor-responsive droop and subtle live breeze sway so the
+      // shoot visibly communicates water stress and vitality while staying
+      // deterministic when paused or scrubbed.
+      final double droopAngle = (1.0 - turgor).clamp(0.0, 1.0) * 0.22;
+      final double sway = game.animationClock.isLive
+          ? math.sin(game.currentTime() * 1.1) * 0.025 * (0.4 + 0.6 * turgor)
+          : 0.0;
 
       // Anatomical Highlighting
       final session = game.ref.read(simulationSessionProvider);

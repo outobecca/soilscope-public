@@ -171,6 +171,13 @@ class Simulation extends _$Simulation {
     double timeScale = 1.0,
   }) {
     final weather = scenario?.weatherData;
+    final rawSolar = weather?['solar'];
+    // Default new interactive sessions to morning daylight (560 W/m², ~1176 PAR)
+    // when a scenario does not specify its own irradiance, so sun and
+    // photosynthesis are active immediately at startup.
+    final double initialSolar = rawSolar is num && rawSolar.isFinite
+        ? rawSolar.toDouble().clamp(0.0, 1200.0)
+        : 560.0;
     return BiophysicalState(
       profile: profile,
       plants: [seedPlant().copyWith(baseX: 0.5)],
@@ -196,6 +203,7 @@ class Simulation extends _$Simulation {
         min: 0.05,
         max: 1.0,
       ),
+      solarRadiationOverride: initialSolar,
       atmCO2: ModelConfig.of('atmCO2Default'),
       autoWeather: false,
       timeScale: timeScale,
@@ -460,6 +468,8 @@ class Simulation extends _$Simulation {
         'precip': state.precipitation,
         'temp': state.airTemperature,
         'rh': state.relativeHumidity,
+        if (state.solarRadiationOverride != null)
+          'solar': state.solarRadiationOverride!,
       },
       objectives: [],
     );

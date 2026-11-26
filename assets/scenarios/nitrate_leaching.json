@@ -142,7 +142,8 @@
   "weatherData": {
     "precip": 25.0,
     "temp": 298.15,
-    "rh": 0.8
+    "rh": 0.8,
+    "solar": 350.0
   },
   "objectives": [
     {
