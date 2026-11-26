@@ -372,23 +372,37 @@ class ControlPanelSection extends ConsumerWidget {
           children: [
             SliderControl(
               label: l10n.labileC,
-              value: layer.labileCarbon,
+              value: layer.particulateOrganicMatter,
               min: 0.0,
               max: 200.0,
               unit: " kg/m³",
               onChanged: (v) => ref
                   .read(simulationProvider.notifier)
-                  .updateLayer(layer.id, (l) => l.copyWith(labileCarbon: v)),
+                  .updateLayer(
+                    layer.id,
+                    (l) => l.copyWith(
+                      labileCarbon: v,
+                      particulateOrganicMatter: v,
+                      organicCarbon: v + l.mineralAssociatedOrganicMatter,
+                    ),
+                  ),
             ),
             SliderControl(
               label: l10n.stableC,
-              value: layer.stableCarbon,
+              value: layer.mineralAssociatedOrganicMatter,
               min: 0.0,
               max: 500.0,
               unit: " kg/m³",
               onChanged: (v) => ref
                   .read(simulationProvider.notifier)
-                  .updateLayer(layer.id, (l) => l.copyWith(stableCarbon: v)),
+                  .updateLayer(
+                    layer.id,
+                    (l) => l.copyWith(
+                      stableCarbon: v,
+                      mineralAssociatedOrganicMatter: v,
+                      organicCarbon: l.particulateOrganicMatter + v,
+                    ),
+                  ),
             ),
             SliderControl(
               label: l10n.microbialBiomass,

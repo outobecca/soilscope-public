@@ -10,9 +10,19 @@ class _HUDIndices extends ConsumerWidget {
     final profile = ref.watch(
       displayedSimulationStateProvider.select((s) => s.profile),
     );
+    final selectedLayerId = ref.watch(
+      simulationSessionProvider.select((s) => s.selectedLayerId),
+    );
 
-    final topLayer = profile.layers.isNotEmpty ? profile.layers.first : null;
-    if (topLayer == null) return const SizedBox.shrink();
+    final activeLayer = profile.layers.isEmpty
+        ? null
+        : profile.layers.firstWhere(
+            (l) => l.id == selectedLayerId,
+            orElse: () => profile.layers.first,
+          );
+    if (activeLayer == null) return const SizedBox.shrink();
+
+    final mineralN = activeLayer.nitrateContent + activeLayer.ammoniumContent;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8.0),
@@ -23,30 +33,30 @@ class _HUDIndices extends ConsumerWidget {
           _buildIndexChip(
             icon: Icons.water_drop,
             label: 'θ',
-            value: '${(topLayer.waterContent * 100).toStringAsFixed(1)}%',
+            value: '${(activeLayer.waterContent * 100).toStringAsFixed(1)}%',
             color: Colors.cyan,
             theme: theme,
           ),
           _buildIndexChip(
             // Pair the colour with a direction cue: acid ↓, neutral →,
             // alkaline ↑, so the state is not encoded by hue alone.
-            icon: _getpHIcon(topLayer.ph),
+            icon: _getpHIcon(activeLayer.ph),
             label: 'pH',
-            value: topLayer.ph.toStringAsFixed(1),
-            color: _getpHColor(topLayer.ph),
+            value: activeLayer.ph.toStringAsFixed(1),
+            color: _getpHColor(activeLayer.ph),
             theme: theme,
           ),
           _buildIndexChip(
             icon: Icons.bolt,
             label: 'N',
-            value: topLayer.nitrateContent.toStringAsFixed(0),
+            value: '${mineralN.toStringAsFixed(0)} mg/kg',
             color: Colors.green,
             theme: theme,
           ),
           _buildIndexChip(
             icon: Icons.thermostat,
             label: 'T',
-            value: '${(topLayer.temperature - 273.15).toStringAsFixed(1)}°C',
+            value: '${(activeLayer.temperature - 273.15).toStringAsFixed(1)}°C',
             color: Colors.orange,
             theme: theme,
           ),
@@ -86,18 +96,21 @@ class _HUDIndices extends ConsumerWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 40),
-                child: Text(
-                  value,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    fontFamily: 'monospace',
-                    fontFeatures: const [FontFeature.tabularFigures()],
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 40),
+                  child: Text(
+                    value,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurface,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      fontFamily: 'monospace',
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                    textAlign: TextAlign.right,
                   ),
-                  textAlign: TextAlign.right,
                 ),
               ),
             ],

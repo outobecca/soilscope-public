@@ -16,8 +16,15 @@ class SkyBackgroundComponent extends PositionComponent with HasGameReference<Soi
   @override
   void render(Canvas canvas) {
     final state = game.simulationState;
-    // Fallback if state is null
-    final sunIntensity = state != null ? (1.0 - (state.precipitation * 2.0).clamp(0.0, 1.0)) : 1.0;
+    // Drive sky brightness from live solarRadiation with gentle cloud dimming
+    // during rainfall (instead of darkening solely from precipitation).
+    final double solarFactor = state != null
+        ? (state.solarRadiation / 700.0).clamp(0.0, 1.0)
+        : 1.0;
+    final double rainDim = state != null
+        ? (1.0 - (state.precipitation / 60.0).clamp(0.0, 0.45))
+        : 1.0;
+    final double sunIntensity = (solarFactor * rainDim).clamp(0.0, 1.0);
     
     // 1. Sky Gradient (Screen Space)
     final skyRect = size.toRect();

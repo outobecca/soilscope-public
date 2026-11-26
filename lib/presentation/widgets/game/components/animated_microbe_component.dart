@@ -332,7 +332,9 @@ class AnimatedMicrobeComponent extends PositionComponent
     const captureRadius = MicrobeMotility.immobilizationCaptureRadius;
     const pullStrength = MicrobeMotility.immobilizationPullStrength;
 
-    for (int i = 0; i < data.length; i += 7) {
+    // Shared particle buffer stride is 10:
+    // [id, x, y, vx, vy, type, visualState, x0, y0, t]
+    for (int i = 0; i + 9 < data.length; i += 10) {
       final pState = data[i + 6];
       if (pState >= 0) continue; // Not immobilized
 
@@ -345,6 +347,7 @@ class AnimatedMicrobeComponent extends PositionComponent
         if (dist < captureRadius) {
           // CAPTURE ANIMATION
           final pTypeIdx = data[i + 5].toInt();
+          if (pTypeIdx < 0 || pTypeIdx >= ParticleType.values.length) continue;
           final type = ParticleType.values[pTypeIdx];
 
           // Add to visual cluster
@@ -566,10 +569,14 @@ class AnimatedMicrobeComponent extends PositionComponent
     final zoomLOD = (zoom - 0.3).clamp(0.0, 1.0);
     if (zoomLOD <= 0) return;
 
-    final layer = state.profile.layers.first;
+    final layer = state.profile.layers.firstWhere(
+      (l) => l.id == _getCurrentLayerId(state),
+      orElse: () => state.profile.layers.first,
+    );
 
-    // Clustering: The cluster represents a dense biomass zone
-    final biomassIntensity = (layer.microbialBiomass / 0.5).clamp(0.5, 3.0);
+    // Clustering: scale smoothly across realistic microbialBiomass (0..500 kg/m³)
+    final biomassIntensity =
+        (0.5 + (layer.microbialBiomass / 200.0) * 2.5).clamp(0.5, 3.0);
     final center = Offset(size.x / 2, size.y / 2);
     final baseColor = Color.lerp(
       CPKStandards.colorMicrobeZone,

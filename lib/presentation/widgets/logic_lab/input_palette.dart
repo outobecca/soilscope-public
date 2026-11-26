@@ -412,7 +412,7 @@ final Map<String, List<InputDefinition>> inputCategories = {
       operation: 'hyphae',
       label: 'Sienirihmasto',
       description: 'Hyphojen tiheys',
-      unit: 'm/m³',
+      unit: '0-1',
       icon: Icons.share,
       color: Colors.purple,
     ),

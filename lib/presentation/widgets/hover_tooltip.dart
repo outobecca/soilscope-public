@@ -270,14 +270,17 @@ class HoverTooltip extends ConsumerWidget {
             ),
           ),
           const SizedBox(width: 10),
-          Text(
-            value,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontFamily: 'monospace',
-              fontSize: 12,
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontFamily: 'monospace',
+                fontSize: 12,
+              ),
             ),
           ),
         ],

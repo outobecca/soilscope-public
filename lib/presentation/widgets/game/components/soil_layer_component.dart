@@ -196,7 +196,7 @@ class SoilLayerComponent extends PositionComponent
         'pH': layer.ph.toStringAsFixed(1),
         'ORP': '${layer.redoxPotential.toStringAsFixed(0)}mV',
         game.l10n.organicCarbonLabel:
-            '${(layer.organicCarbon * 100).toStringAsFixed(2)}%',
+            '${((layer.organicCarbon / (layer.bulkDensity > 0 ? layer.bulkDensity : 1400.0)) * 100).toStringAsFixed(2)}% (${layer.organicCarbon.toStringAsFixed(1)} kg/m³)',
         game.l10n.bulkDensity: '${layer.bulkDensity.toStringAsFixed(0)} kg/m³',
         game.l10n.porosity: '${(layer.porosity * 100).toStringAsFixed(0)}%',
       };
@@ -206,7 +206,7 @@ class SoilLayerComponent extends PositionComponent
             HoverInfo(
               title: _layer.name.isNotEmpty
                   ? _layer.name.toUpperCase()
-                  : 'KERROS ${layerId.toUpperCase()}',
+                  : '${game.l10n.soilProfile.toUpperCase()} ${layerId.toUpperCase()}',
               description: _layer.description.isNotEmpty
                   ? _layer.description
                   : game.l10n.layerAnalysisDesc,

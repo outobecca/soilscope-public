@@ -212,7 +212,13 @@ class _LogicLabScreenState extends ConsumerState<LogicLabScreen> {
 
   /// The single explicit side effect of the written graph.
   void _applyOutputsToSimulation() {
-    final outputs = _graph.nodes.where(
+    final simState = ref.read(displayedSimulationStateProvider);
+    final evaluated = LogicEvaluator.evaluate(
+      _graph,
+      simState,
+      layerId: _targetLayerId(simState),
+    );
+    final outputs = evaluated.nodes.where(
       (n) => n.type == NodeType.output && n.operation == 'set_irrigation',
     );
     if (outputs.isNotEmpty) _editedSimulation = true;

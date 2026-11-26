@@ -833,10 +833,11 @@ class BiochemicalDynamicsComponent extends Component
         // FURTHER REDUCED: from 1.5
         // RHIZOSPHERE FOCUS: Gaussian bias towards plant (primary respiration source)
         final x = _nextGaussian(centerX, 120.0).clamp(soilX, soilX + soilWidth);
+        final totalDepth = game.activeProfileThickness;
         final y =
             surfaceY +
-            (layer.depth / 1.0) * soilHeight +
-            _random.nextDouble() * 50;
+            (layer.depth / totalDepth) * soilHeight +
+            _random.nextDouble() * ((layer.thickness / totalDepth) * soilHeight);
 
         final eh = layer.redoxPotential;
         BubbleType bType = BubbleType.co2;
@@ -897,7 +898,10 @@ class BiochemicalDynamicsComponent extends Component
           state.profile.layers.first.temperature,
           hotspotData,
           isAnaerobic: state.profile.layers.first.redoxPotential < 100,
-          waterFlux: state.profile.layers.first.verticalFlux,
+          waterFlux: (state.profile.layers.first.verticalFlux * 1e5).clamp(
+            -50.0,
+            50.0,
+          ),
           cnRatio: state.profile.layers.first.cnRatio,
           visibleRect: [rect.left, rect.top, rect.right, rect.bottom],
           windDrift: 10.0, // Constant light wind
@@ -959,10 +963,12 @@ class BiochemicalDynamicsComponent extends Component
                 centerX,
                 150.0,
               ).clamp(game.soilLeftX + 20, game.soilLeftX + worldWidth - 20);
+              final totalDepth = game.activeProfileThickness;
               double py =
                   surfaceY +
-                  (layer.depth / 1.0) * soilHeight +
-                  _random.nextDouble() * ((layer.thickness / 1.0) * soilHeight);
+                  (layer.depth / totalDepth) * soilHeight +
+                  _random.nextDouble() *
+                      ((layer.thickness / totalDepth) * soilHeight);
 
               newOnes.add(
                 Particle(

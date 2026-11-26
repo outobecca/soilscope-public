@@ -52,44 +52,53 @@ class WaterFlowPathsComponent extends Component
     final soilHeight = game.soilColumnHeight;
 
     // --- 1. XYLEM UPTAKE (Roots -> Stem) for all plants ---
-    // Visualizes suction-driven mass flow from soil solution to xylem.
-    final flowColor = const Color(
-      0xFF38BDF8,
-    ).withValues(alpha: (_isHovered || _isPinned) ? 0.6 : 0.3);
+    // Visualizes suction-driven mass flow scaled by actualTranspiration.
+    final maxTransp = state.plants.fold<double>(
+      0.0,
+      (m, p) => math.max(m, math.max(p.actualTranspiration, p.waterUptake)),
+    );
+    final transpFactor = (maxTransp * 3.6e6 / 0.5).clamp(0.0, 1.0);
+    final flowAlpha = (_isHovered || _isPinned)
+        ? 0.6
+        : (0.08 + 0.42 * transpFactor);
+    final flowColor = const Color(0xFF38BDF8).withValues(alpha: flowAlpha);
+    final flowSpeed = 12.0 + 55.0 * transpFactor;
 
     final soilX = game.soilLeftX;
 
-    for (final plant in state.plants) {
-      final plantBase = SceneCoordinateMapper.mapShootPosition(worldWidth, surfaceY);
-      plantBase.x += soilX;
-      final tips = plant.rootSystem.where((n) => n.isTip).toList();
+    if (maxTransp > 1e-11 || _isHovered || _isPinned) {
+      for (final plant in state.plants) {
+        final plantBase = SceneCoordinateMapper.mapShootPosition(worldWidth, surfaceY);
+        plantBase.x += soilX;
+        final tips = plant.rootSystem.where((n) => n.isTip).toList();
 
-      for (final tip in tips) {
-        final List<Offset> points = [];
-        RootNode? current = tip;
+        for (final tip in tips) {
+          final List<Offset> points = [];
+          RootNode? current = tip;
 
-        // Trace hydraulic path back to base
-        while (current != null) {
-          points.add(
-            Offset(
-              SceneCoordinateMapper.mapRootX(current.x, worldWidth) + soilX,
-              SceneCoordinateMapper.mapRootY(current.z, surfaceY, soilHeight),
-            ),
-          );
-          if (current.parentIndex != null && current.parentIndex! < plant.rootSystem.length) {
-            current = plant.rootSystem[current.parentIndex!];
-          } else {
-            current = null;
+          // Trace hydraulic path back to base
+          while (current != null) {
+            points.add(
+              Offset(
+                SceneCoordinateMapper.mapRootX(current.x, worldWidth) + soilX,
+                SceneCoordinateMapper.mapRootY(current.z, surfaceY, soilHeight),
+              ),
+            );
+            if (current.parentIndex != null && current.parentIndex! < plant.rootSystem.length) {
+              current = plant.rootSystem[current.parentIndex!];
+            } else {
+              current = null;
+            }
+          }
+          points.add(plantBase.toOffset());
+
+          if (points.length >= 2) {
+            _collectCurvedFlowPath(points, time, zoom, flowSpeed: flowSpeed);
           }
         }
-        points.add(plantBase.toOffset());
-
-        if (points.length >= 2) {
-          _collectCurvedFlowPath(points, time, zoom);
-        }
       }
+      _drawFlowDroplets(canvas, zoom, flowColor);
     }
-    _drawFlowDroplets(canvas, zoom, flowColor);
 
     // --- 2. MACROPORE BYPASS FLOW (Worm burrows) ---
     // High-speed infiltration through large structural voids during rain.
@@ -119,8 +128,9 @@ class WaterFlowPathsComponent extends Component
   void _collectCurvedFlowPath(
     List<Offset> points,
     double time,
-    double zoom,
-  ) {
+    double zoom, {
+    double flowSpeed = 45.0,
+  }) {
     final path = Path();
     path.moveTo(points.first.dx, points.first.dy);
 
@@ -141,7 +151,7 @@ class WaterFlowPathsComponent extends Component
 
     for (final metric in metrics) {
       // Offset depends on direction. Roots -> Stem is "forward" along points list
-      double currentDist = (time * 45.0) % (dashLen + dashGap);
+      double currentDist = (time * flowSpeed) % (dashLen + dashGap);
       currentDist -= (dashLen + dashGap);
 
       while (currentDist < metric.length) {

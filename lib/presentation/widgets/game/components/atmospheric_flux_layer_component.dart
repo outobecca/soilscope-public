@@ -39,6 +39,15 @@ class AtmosphericFluxLayerComponent extends Component
       final canopyPos = Vector2(plantBase.x, canopyY);
       final keyPrefix = 'plant:${plant.id}';
 
+      final hasLight = state.solarRadiation > 20.0;
+      final lightScale = (state.solarRadiation / 500.0).clamp(0.15, 1.5);
+      final co2UptakeFlux = hasLight
+          ? (plant.stomatalConductance * 2.0 * lightScale)
+          : 0.0;
+      final leafRespFlux =
+          ((plant.totalBiomass * 0.002) + plant.stomatalConductance * 0.25)
+              .clamp(0.05, 1.0);
+
       _upsert(
         desiredKeys,
         '$keyPrefix:co2-in',
@@ -48,7 +57,7 @@ class AtmosphericFluxLayerComponent extends Component
         endOffset: Offset.zero,
         position: canopyPos,
         size: Vector2(180, 80),
-        fluxValue: plant.stomatalConductance * 2.0,
+        fluxValue: co2UptakeFlux,
         priority: 110,
       );
       _upsert(
@@ -72,10 +81,29 @@ class AtmosphericFluxLayerComponent extends Component
         endOffset: Offset(-120 * side, -100),
         position: canopyPos,
         size: Vector2(180, 80),
-        fluxValue: plant.stomatalConductance * 0.4,
+        fluxValue: leafRespFlux,
         priority: 110,
       );
     }
+
+    final layers = state.profile.layers;
+    final topLayer = layers.isNotEmpty ? layers.first : null;
+    final soilCo2Flux = topLayer != null
+        ? ((topLayer.co2Content - 0.016).clamp(0.0, 2.0) / 0.5).clamp(0.0, 2.0)
+        : 0.0;
+    final soilO2Flux = topLayer != null
+        ? ((8.5 - topLayer.oxygenContent).clamp(0.0, 8.5) / 4.0).clamp(0.0, 2.0)
+        : 0.0;
+    double maxN2oPool = 0.0;
+    double maxDenitFlux = 0.0;
+    for (final l in layers) {
+      if (l.nitrousOxideContent > maxN2oPool) {
+        maxN2oPool = l.nitrousOxideContent;
+      }
+      final denit = l.denitrificationRate * l.nitrateContent;
+      if (denit > maxDenitFlux) maxDenitFlux = denit;
+    }
+    final soilN2oFlux = (maxN2oPool * 2.0 + maxDenitFlux * 1e5).clamp(0.0, 2.0);
 
     _upsert(
       desiredKeys,
@@ -86,7 +114,7 @@ class AtmosphericFluxLayerComponent extends Component
       endOffset: const Offset(-80, -140),
       position: Vector2(soilX + soilColumnWidth * 0.30, surfaceY),
       size: Vector2(100, 140),
-      fluxValue: 0.5,
+      fluxValue: soilCo2Flux,
       priority: 110,
     );
     _upsert(
@@ -98,7 +126,7 @@ class AtmosphericFluxLayerComponent extends Component
       endOffset: Offset.zero,
       position: Vector2(soilX + soilColumnWidth * 0.70, surfaceY),
       size: Vector2(100, 140),
-      fluxValue: 0.5,
+      fluxValue: soilO2Flux,
       priority: 110,
     );
     _upsert(
@@ -113,7 +141,7 @@ class AtmosphericFluxLayerComponent extends Component
         surfaceY,
       ),
       size: Vector2(100, 140),
-      fluxValue: 0.5,
+      fluxValue: soilN2oFlux,
       priority: 25,
     );
 

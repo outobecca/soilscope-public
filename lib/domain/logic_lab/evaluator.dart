@@ -161,7 +161,9 @@ class LogicEvaluator {
       case 'ph':
         return layer.ph;
       case 'redox_pe':
-        return layer.redoxPotential / 59.16; // mV → pe (25°C)
+        // Include temperature scaling: Eh [mV] = pe * 59.16 * (T / 298.15)
+        final tempScale = (layer.temperature / 298.15).clamp(0.5, 1.5);
+        return layer.redoxPotential / (59.16 * tempScale);
       case 'redox_eh':
         return layer.redoxPotential; // mV
       case 'ec':
@@ -181,7 +183,11 @@ class LogicEvaluator {
       case 'maom_n':
         return layer.maomNitrogen;
       case 'total_n':
-        return layer.nitrogenContent;
+        return layer.ammoniumContent +
+            layer.nitrateContent +
+            layer.organicNitrogen +
+            layer.microbialNitrogen +
+            layer.maomNitrogen;
 
       // === FOSFORI & KALIUM ===
       case 'p_sol':
@@ -253,7 +259,8 @@ class LogicEvaluator {
       case 'n_uptake':
         return state.plant.nitrogenUptake;
       case 'h2o_uptake':
-        return state.plant.waterUptake;
+        // Convert m/s to mm/d (* 86,400,000) to match InputPalette unit label.
+        return state.plant.waterUptake * 86400000.0;
       case 'height':
         return state.plant.height;
       case 'age':
@@ -297,7 +304,7 @@ class LogicEvaluator {
     final effective = ((theta - thetaR) / span).clamp(1e-6, 1.0 - 1e-6);
     final n = layer.vgN <= 1.0 ? 1.01 : layer.vgN;
     final m = 1.0 - 1.0 / n;
-    final alphaPerCm = (layer.vgAlpha <= 0 ? 360.0 : layer.vgAlpha) / 100.0;
+    final alphaPerCm = (layer.vgAlpha <= 0 ? 3.6 : layer.vgAlpha) / 100.0;
     final term = pow(pow(effective, -1.0 / m) - 1.0, 1.0 / n).toDouble();
     return -(term / alphaPerCm);
   }
@@ -314,8 +321,10 @@ class LogicEvaluator {
     incoming.sort((a, b) => a.toPortIndex.compareTo(b.toPortIndex));
 
     for (final conn in incoming) {
-      final fromNode = nodes.firstWhere((n) => n.id == conn.fromNodeId);
-      values.add(fromNode.value);
+      final fromNode = nodes.where((n) => n.id == conn.fromNodeId).firstOrNull;
+      if (fromNode != null) {
+        values.add(fromNode.value);
+      }
     }
     return values;
   }
@@ -484,6 +493,7 @@ class LogicEvaluator {
       // Output passthrough
       case 'out':
       case 'output':
+      case 'set_irrigation':
         return inputs.isNotEmpty ? inputs[0] : 0.0;
 
       default:

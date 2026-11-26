@@ -379,7 +379,7 @@ class _GamificationUIState {
     if (state.plants.isNotEmpty) {
       final p = state.plants.first;
       final rwc = p.relativeWaterContent.clamp(0.0, 1.0);
-      final turgor = p.turgorPressure.clamp(0.0, 1.0);
+      final turgor = (p.turgorPressure / 0.8).clamp(0.0, 1.0);
       plantHealth = ((rwc * 0.6 + turgor * 0.4) * 100.0).clamp(0.0, 100.0);
     }
 
@@ -431,7 +431,7 @@ class _GamificationUIState {
           100.0,
         );
       }
-      microbeFlux = (topsoil.microbialBiomass * 1.5).clamp(0.0, 100.0);
+      microbeFlux = (topsoil.microbialBiomass / 500.0 * 100.0).clamp(0.0, 100.0);
     }
 
     final soilColor = soilHealth > 70

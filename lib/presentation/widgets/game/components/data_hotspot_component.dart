@@ -184,11 +184,11 @@ class DataHotspotComponent extends CircleComponent
           unit = "mol/m³ Dissolved";
           break;
         case 'POM-N': 
-          value = layer.particulateOrganicMatter.toStringAsFixed(1);
+          value = layer.organicNitrogen.toStringAsFixed(1);
           unit = "mg/kg (Particulate)";
           break;
         case 'Mic-N': 
-          value = layer.microbialBiomass.toStringAsFixed(1);
+          value = layer.microbialNitrogen.toStringAsFixed(1);
           unit = "mg/kg (Microbial)";
           break;
         case 'MAOM-N': 
@@ -263,7 +263,7 @@ class DataHotspotComponent extends CircleComponent
         case 'T': return ((layer.temperature - 273.15) / 40.0).clamp(0.0, 1.0);
         case 'W': return (layer.waterContent / (layer.porosity > 0 ? layer.porosity : 0.5)).clamp(0.0, 1.0);
         case 'pH': return ((layer.ph - 3.0) / 7.0).clamp(0.0, 1.0);
-        case 'O2': return (layer.oxygenContent / 1.0).clamp(0.0, 1.0);
+        case 'O2': return (layer.oxygenContent / 8.5).clamp(0.0, 1.0);
         case 'CEC': return (layer.cec / 50.0).clamp(0.0, 1.0);
         case 'NO3-' || 'NO₃⁻': return (layer.nitrateContent / 50.0).clamp(0.0, 1.0);
         case 'NH4+' || 'NH₄⁺': return (layer.ammoniumContent / 30.0).clamp(0.0, 1.0);

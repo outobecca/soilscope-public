@@ -32,7 +32,12 @@ int getInputPortCount(String? operation, NodeType type) {
     case '*':
     case '-':
     case '/':
+    case 'pow':
+    case 'min':
+    case 'max':
       return 2;
+    case 'clamp':
+      return 3; // value, min, max
     case 'Q10':
       return 2; // temp, base
     case 'MM':
@@ -73,10 +78,14 @@ String getPortLabel(String? operation, int index, bool isInput) {
       return ['C', 'D', 'P'][index];
     case '+':
     case '*':
-      return ['a', 'b'][index];
     case '-':
     case '/':
+    case 'pow':
+    case 'min':
+    case 'max':
       return ['a', 'b'][index];
+    case 'clamp':
+      return ['x', 'min', 'max'][index];
     default:
       return 'in$index';
   }

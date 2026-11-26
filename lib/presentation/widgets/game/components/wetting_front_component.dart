@@ -37,14 +37,26 @@ class WettingFrontComponent extends Component
     final state = game.displayedState;
     if (state.profile.layers.isEmpty) return;
 
+    // Track the deepest contiguous wet layer (or active infiltration depth)
+    // using real horizon depths instead of breaking on layer 0.
+    final totalDepth = game.activeProfileThickness > 0
+        ? game.activeProfileThickness
+        : 1.0;
     var frontY = surfaceY;
     var found = false;
+    final hasInfiltration =
+        state.precipitation > 0.05 ||
+        state.profile.layers.any((l) => l.verticalFlux > 1e-8);
     for (int i = 0; i < state.profile.layers.length; i++) {
       final layer = state.profile.layers[i];
-      final saturation = layer.waterContent / layer.porosity;
-      if (saturation > 0.4) {
-        frontY = surfaceY + (i / state.profile.layers.length) * soilHeight + 15;
+      final porosity = layer.porosity > 0 ? layer.porosity : 0.45;
+      final saturation = layer.waterContent / porosity;
+      if (saturation > 0.45 && (hasInfiltration || saturation > 0.65)) {
+        final depthFraction =
+            ((layer.depth + layer.thickness * 0.5) / totalDepth).clamp(0.0, 1.0);
+        frontY = surfaceY + depthFraction * soilHeight;
         found = true;
+      } else if (found) {
         break;
       }
     }

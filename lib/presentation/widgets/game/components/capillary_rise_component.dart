@@ -3,6 +3,7 @@ import 'package:flame/components.dart';
 import 'package:flame/events.dart';
 import 'package:material_ui/material_ui.dart' hide PointerMoveEvent;
 import '../soil_scope_game.dart';
+import '../../../../domain/models/biophysical_state.dart';
 import '../../../providers/ui_state_provider.dart';
 import 'canvas_hit_testing.dart';
 import 'cycle_highlight_mixin.dart';
@@ -76,19 +77,39 @@ class CapillaryRiseComponent extends Component
       if (finger.phase > 0.02) finger.tip,
   ];
 
+  bool _isCapillaryActive(BiophysicalState state) {
+    if (state.profile.layers.isEmpty) return false;
+    if (state.precipitation > 0.1) return false;
+    final topLayer = state.profile.layers.first;
+    // Active downward infiltration suppresses capillary lift.
+    if (topLayer.verticalFlux > 1e-7) return false;
+    // Show whenever hydrology reports actual upward capillary flux.
+    if (state.profile.layers.any((l) => l.verticalFlux < -1e-9)) return true;
+    // Dry surface with static/negative flux also exhibits matric lift.
+    return topLayer.waterContent <= 0.3;
+  }
+
   @override
   void render(Canvas canvas) {
     final state = game.displayedState;
     final double zoom = game.camera.viewfinder.zoom;
     final double time = game.currentTime();
 
-    if (state.profile.layers.isEmpty) return;
+    if (!_isCapillaryActive(state)) return;
 
-    // Only visible when surface is relatively dry (capillary forces dominate over gravity)
     final topLayer = state.profile.layers.first;
-    if (topLayer.waterContent > 0.3) return;
+    final upwardFlux = state.profile.layers
+        .map((l) => -l.verticalFlux)
+        .fold<double>(0.0, math.max);
+    final drynessFactor = ((0.35 - topLayer.waterContent) / 0.25).clamp(
+      0.35,
+      1.0,
+    );
+    final fluxBoost = upwardFlux > 1e-9
+        ? (0.5 + (upwardFlux * 1e6).clamp(0.0, 0.5))
+        : drynessFactor;
 
-    final currentOpacity = cycleOpacity;
+    final currentOpacity = cycleOpacity * fluxBoost;
     final isHighlighted = _isPinned || _isHovered;
     final paint = Paint()
       ..style = PaintingStyle.stroke
@@ -161,10 +182,9 @@ class CapillaryRiseComponent extends Component
 
   @override
   bool containsLocalPoint(Vector2 point) {
-    // Match the drawn scene: the animation is hidden when the surface is wet.
+    // Match the drawn scene: the animation is hidden when inactive.
     final state = game.displayedState;
-    if (state.profile.layers.isEmpty) return false;
-    if (state.profile.layers.first.waterContent > 0.3) return false;
+    if (!_isCapillaryActive(state)) return false;
 
     final tips = meniscusPointsAt(game.currentTime());
     if (tips.isEmpty) return false;

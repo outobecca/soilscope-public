@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../domain/models/soil_layer.dart';
 import '../../../core/biophysics_utils.dart';
+import '../../../core/model_config.dart';
 
 class MicroInformaticsView extends StatelessWidget {
   final SoilLayer layer;
@@ -20,11 +21,16 @@ class MicroInformaticsView extends StatelessWidget {
     // Re-calculating live factors (using same logic as solvers for UI transparency)
     final double fTemp = BiophysicsUtils.q10Factor(layer.temperature);
     final double airFilledPorosity = (layer.porosity - layer.waterContent).clamp(0.0, 1.0);
-    final double fWater = airFilledPorosity > 0.05 ? 1.0 : (airFilledPorosity / 0.05);
+    final double fWater = airFilledPorosity > 0.02 ? 1.0 : (airFilledPorosity / 0.02);
     final double fO2 = (layer.oxygenContent / BiophysicsUtils.atmO2Saturation).clamp(0.0, 1.0);
 
     // Microbial activity index (0-100%)
-    final double activity = fTemp * fWater * fO2 * 100;
+    final double activity = (fTemp * fWater * fO2 * 100.0).clamp(0.0, 100.0);
+    final double kMic = ModelConfig.of('gas.kMic');
+    final double respMolPerM3Hr =
+        layer.microbialBiomass * kMic * fTemp * fWater * fO2 * 3600.0;
+    final double nitMgPerKgHr =
+        layer.ammoniumContent * layer.nitrificationRate * 3600.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -56,19 +62,21 @@ class MicroInformaticsView extends StatelessWidget {
         if (!compact) _buildSectionHeader(l10n.bioChemicalRates.toUpperCase(), theme),
         _buildRateItem(
           l10n.soilRespiration,
-          '${(layer.microbialBiomass * 1e-8 * fTemp * fWater * fO2 * 3600).toStringAsFixed(4)} mol/hr',
+          '${respMolPerM3Hr.toStringAsFixed(4)} mol/m³·h',
           l10n.co2ProductionRate,
           theme,
         ),
         _buildRateItem(
           l10n.nNitrification,
-          '${(layer.ammoniumContent * 1e-6 * fTemp * fO2 * 360).toStringAsFixed(3)} mg/hr',
+          '${nitMgPerKgHr.toStringAsFixed(3)} mg/kg·h',
           l10n.transformationDesc,
           theme,
         ),
         _buildRateItem(
           l10n.denitrification,
-          layer.oxygenContent < 2.5 ? l10n.active : l10n.inhibited,
+          (layer.denitrificationRate > 1e-10 || layer.redoxPotential < 250.0)
+              ? l10n.active
+              : l10n.inhibited,
           l10n.denitrificationDesc,
           theme,
         ),
