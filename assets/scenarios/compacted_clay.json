@@ -149,7 +149,7 @@
     {
       "id": "clay_yield",
       "title": "Produce Biomass",
-      "targetValue": 50.0,
+      "targetValue": 350.0,
       "type": "yield"
     },
     {

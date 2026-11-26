@@ -84,8 +84,9 @@ class PlantHydraulicsSolver {
     double thetaR,
     double porosity,
     double vgAlpha,
-    double vgN,
-  ) {
+    double vgN, {
+    double? previousWaterContent,
+  }) {
     // BiophysicsUtils.thetaToPsi returns pressure head ψ [m] when α is in [1/m]
     // (as in SoilLayer.vgAlpha and BiophysicsUtils.getVGParams).
     final double psiHeadM = BiophysicsUtils.thetaToPsi(
@@ -94,6 +95,7 @@ class PlantHydraulicsSolver {
       porosity,
       vgAlpha,
       vgN,
+      previousTheta: previousWaterContent,
     );
 
     // Convert pressure head [m H2O] to water potential [MPa].
@@ -126,6 +128,7 @@ class PlantHydraulicsSolver {
           l.porosity,
           l.vgAlpha,
           l.vgN,
+          previousWaterContent: l.previousWaterContent,
         );
 
         // Compensatory weighting: wetter layers contribute more
@@ -139,6 +142,39 @@ class PlantHydraulicsSolver {
     }
 
     return sumWeight > 0 ? sumPsi / sumWeight : -1.5;
+  }
+
+  /// Feddes-style aeration/hypoxia reduction factor [0.05, 1.0].
+  /// Waterlogged layers with low air-filled porosity (< 5%) or depleted O2
+  /// (< 25% saturation) reduce root hydraulic conductivity and stomatal opening.
+  static double calculateHypoxiaFactor(
+    SoilProfile profile,
+    List<double> layerWeights,
+    double totalRootWeight,
+  ) {
+    if (totalRootWeight <= 0 || profile.layers.isEmpty) return 1.0;
+
+    double weightedAeration = 0.0;
+    for (int i = 0; i < profile.layers.length; i++) {
+      if (layerWeights[i] <= 0) continue;
+      final l = profile.layers[i];
+      final double afp = (l.porosity - l.waterContent).clamp(0.0, 1.0);
+      final double o2Frac = (l.oxygenContent / BiophysicsUtils.atmO2Saturation)
+          .clamp(0.0, 1.0);
+      final double afpFactor = (afp / 0.05).clamp(0.05, 1.0);
+      final double o2Factor = (o2Frac / 0.25).clamp(0.05, 1.0);
+      final double layerAeration = math.min(afpFactor, o2Factor);
+      weightedAeration += (layerWeights[i] / totalRootWeight) * layerAeration;
+    }
+    return weightedAeration.clamp(0.05, 1.0);
+  }
+
+  /// Stomatal light response factor [0.05, 1.0] based on PAR [µmol m⁻² s⁻¹].
+  /// Closes stomata to cuticular baseline (0.05) in darkness.
+  static double calculateLightStomatalFactor(double? par) {
+    if (par == null) return 1.0;
+    if (par <= 0.0) return 0.05;
+    return (0.05 + 0.95 * (par / (par + 150.0))).clamp(0.05, 1.0);
   }
 
   /// Calculates stomatal conductance reduction due to leaf water potential.
@@ -183,76 +219,75 @@ class PlantHydraulicsSolver {
     double totalRootWeight,
     double vpd,
     double previousPsiLeaf,
-    double dt,
-  ) {
-    // 1. Calculate soil-root interface potential
+    double dt, {
+    double? par,
+  }) {
+    // 1. Calculate soil-root interface potential and aeration stress
     final double psiSoil = calculateAverageSoilPsi(
       profile,
       layerWeights,
       totalRootWeight,
     );
+    final double hypoxiaFactor = calculateHypoxiaFactor(
+      profile,
+      layerWeights,
+      totalRootWeight,
+    );
+    final double fVPD = calculateVPDStressFactor(vpd);
+    final double fLight = calculateLightStomatalFactor(par);
 
     // 2. Calculate potential transpiration (atmospheric demand)
     final double potentialTrans = calculatePotentialTranspiration(plant, vpd);
 
-    // 3. Calculate root system hydraulic conductance
-    // K_root = Lp × total_root_length (simplified as root biomass proxy)
-    final double rootConductance =
-        rootLp * (plant.rootBiomass / 1000.0).clamp(0.01, 100.0);
+    // 3. Root + stem series hydraulic conductance (reduced under hypoxia)
+    final double effectiveRootConductance =
+        rootLp * (plant.rootBiomass / 1000.0).clamp(0.01, 100.0) * hypoxiaFactor;
+    final double totalConductance =
+        (effectiveRootConductance * xylemKs) /
+        (effectiveRootConductance + xylemKs + 1e-12);
 
-    // 4. Iteratively solve for leaf water potential
-    // At steady state: T = K_soil-leaf × (ψ_soil - ψ_leaf)
-    // But we also need: T = gs × VPD × f(ψ_leaf)
-    // Use Newton-Raphson or simple iteration
+    // 4. Solve steady-state SPAC balance via monotone bisection:
+    //    T_supply(ψ) = K_total * (ψ_soil - ψ)   [strictly decreasing in ψ]
+    //    T_demand(ψ) = T_pot * f_stom(ψ) * f_vpd * f_light * f_hypoxia  [non-decreasing in ψ]
+    final double demandCoeff =
+        potentialTrans * fVPD * fLight * (0.2 + 0.8 * hypoxiaFactor);
 
-    double psiLeaf = previousPsiLeaf;
-    for (int iter = 0; iter < 5; iter++) {
-      // Stomatal and VPD stress factors
-      final double fStomatal = calculateStomatalStressFactor(psiLeaf);
-      final double fVPD = calculateVPDStressFactor(vpd);
+    double psiHigh = psiSoil;
+    double psiLow = math.min(psiSoil - 0.01, -5.0);
+    double targetPsiLeaf = psiHigh;
 
-      // Transpiration demand at current stomatal state
-      // (We keep demand tied to potentialTrans for this simplified SPAC coupling.)
-      final double transDemand = potentialTrans * fStomatal * fVPD;
-
-      // Supply-limited transpiration (Ohm's law analogy)
-      // T_supply = K × (ψ_soil - ψ_leaf)
-      final double totalConductance =
-          (rootConductance * xylemKs) / (rootConductance + xylemKs + 1e-12);
-      final double transSupply =
-          totalConductance * (psiSoil - psiLeaf).clamp(0.0, 10.0);
-
-      // Actual transpiration is minimum of demand and supply
-      final double actualTrans = math.min(transDemand, transSupply);
-
-      // Update leaf water potential based on transpiration
-      // ψ_leaf = ψ_soil - T / K
-      final double newPsiLeaf =
-          psiSoil - actualTrans / (totalConductance + 1e-12);
-
-      // Damped update for stability
-      psiLeaf = psiLeaf + 0.5 * (newPsiLeaf - psiLeaf);
+    if (demandCoeff > 1e-18 && totalConductance > 1e-18) {
+      for (int iter = 0; iter < 24; iter++) {
+        final double mid = 0.5 * (psiLow + psiHigh);
+        final double supply = totalConductance * (psiSoil - mid);
+        final double demand = demandCoeff * calculateStomatalStressFactor(mid);
+        if (supply > demand) {
+          psiLow = mid;
+        } else {
+          psiHigh = mid;
+        }
+      }
+      targetPsiLeaf = 0.5 * (psiLow + psiHigh);
     }
 
-    // 5. Apply capacitance effect (time lag)
-    // dψ/dt = (ψ_target - ψ_current) / τ
-    // τ = C / K (time constant)
-    final double timeConstant = plantCapacitance / (rootConductance + 1e-12);
+    // 5. Apply tissue capacitance relaxation (time lag τ = C / K)
+    final double timeConstant =
+        plantCapacitance / (effectiveRootConductance + 1e-12);
     final double relaxationFactor = 1.0 - math.exp(-dt / (timeConstant + 1.0));
+    final double startPsi = previousPsiLeaf > psiSoil
+        ? targetPsiLeaf
+        : previousPsiLeaf;
     final double finalPsiLeaf =
-        previousPsiLeaf + (psiLeaf - previousPsiLeaf) * relaxationFactor;
+        startPsi + (targetPsiLeaf - startPsi) * relaxationFactor;
 
-    // 6. Final transpiration calculation with updated psiLeaf
+    // 6. Final stomatal conductance & actual transpiration at finalPsiLeaf
     final double fStomatalFinal = calculateStomatalStressFactor(finalPsiLeaf);
-    final double fVPDFinal = calculateVPDStressFactor(vpd);
-    final double gsFinal = gsMax * fStomatalFinal * fVPDFinal;
+    final double gsFinal =
+        gsMax * fStomatalFinal * fVPD * fLight * (0.2 + 0.8 * hypoxiaFactor);
 
-    // Calculate root system supply limit under the relaxed finalPsiLeaf
-    final double totalConductance =
-        (rootConductance * xylemKs) / (rootConductance + xylemKs + 1e-12);
     final double transSupplyFinal =
         totalConductance * (psiSoil - finalPsiLeaf).clamp(0.0, 10.0);
-    final double transDemandFinal = potentialTrans * fStomatalFinal * fVPDFinal;
+    final double transDemandFinal = demandCoeff * fStomatalFinal;
     final double actualTransFinal = math.min(
       transDemandFinal,
       transSupplyFinal,

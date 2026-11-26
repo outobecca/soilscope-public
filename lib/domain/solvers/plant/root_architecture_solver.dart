@@ -8,8 +8,6 @@ import '../../../core/model_config.dart';
 
 /// Logic for plant root system growth, branching and spatial distribution.
 class RootArchitectureSolver {
-  static final math.Random _rand = math.Random.secure();
-
   /// Calculates weights for each soil layer based on root density and water availability.
   static (List<double>, double) calculateLayerWeights(
     Plant plant,
@@ -64,10 +62,25 @@ class RootArchitectureSolver {
       );
     }
 
-    // Stochastic branching and extension
+    // Deterministic seeded RNG so replays and validation runs are reproducible.
+    final int seed =
+        plant.id.hashCode ^
+        (plant.rootSystem.length * 31) ^
+        (plant.age * 10000).round();
+    final rand = math.Random(seed);
+
+    final double profileMaxDepth = profile.layers.isEmpty
+        ? 0.985
+        : math.max(
+            0.05,
+            profile.layers.last.depth + profile.layers.last.thickness - 0.015,
+          );
+
+    // dt-scaled stochastic branching and extension (calibrated to 1800s reference step)
+    final double stepTriggerProb = 1.0 - math.exp(-0.18 * (dt / 1800.0));
     if (newRoots.length < SimulationConstants.maxRootsPerPlant &&
         actualGrowthRate > 1e-9 &&
-        _rand.nextDouble() < 0.18) {
+        rand.nextDouble() < stepTriggerProb) {
       final List<int> tipIndices = [];
       for (int i = 0; i < newRoots.length; i++) {
         if (newRoots[i].isTip) tipIndices.add(i);
@@ -86,8 +99,8 @@ class RootArchitectureSolver {
           }
         }
 
-        // 1. HIERARCHICAL PROFILE: Calculate factors based on depth (z: 0.0 to 1.0)
-        final depthFactor = tip.z.clamp(0.0, 1.0);
+        // 1. HIERARCHICAL PROFILE: Calculate factors based on depth
+        final depthFactor = (tip.z / profileMaxDepth).clamp(0.0, 1.0);
         final layerIdx = profile.layers.indexWhere(
           (l) => tip.z >= l.depth && tip.z <= l.depth + l.thickness,
         );
@@ -108,8 +121,8 @@ class RootArchitectureSolver {
             (isPrimary ? 0.95 : (0.85 * math.exp(-depthFactor * 1.8))) *
             penetrationFactor;
         final shouldBranch =
-            _rand.nextDouble() < baseBranchProb * penetrationFactor;
-        final shouldExtend = _rand.nextDouble() < extensionProb;
+            rand.nextDouble() < baseBranchProb * penetrationFactor;
+        final shouldExtend = rand.nextDouble() < extensionProb;
 
         if (shouldExtend || shouldBranch) {
           // 2. FORCES: Base Vector + Steering
@@ -233,7 +246,7 @@ class RootArchitectureSolver {
 
           if (spaceOccupied) {
             dx +=
-                (_rand.nextDouble() - 0.5) *
+                (rand.nextDouble() - 0.5) *
                 SimulationPlot.distanceToNormalized(0.015);
             dz += SimulationPlot.distanceToNormalized(0.004);
           }
@@ -243,7 +256,7 @@ class RootArchitectureSolver {
               SimulationPlot.minNormalizedX,
               SimulationPlot.maxNormalizedX,
             ),
-            z: (tip.z + dz).clamp(0.0, 0.985),
+            z: (tip.z + dz).clamp(0.0, profileMaxDepth),
             radius: tip.radius * (isPrimary ? 0.997 : 0.982),
             isTip: true,
             parentIndex: tipIdx,
@@ -263,8 +276,8 @@ class RootArchitectureSolver {
             );
 
             // CONSTRAINT: Strict branching angle 30-60 degrees downward
-            final angle = (30 + _rand.nextDouble() * 30) * (math.pi / 180);
-            final branchDirection = _rand.nextBool() ? 1.0 : -1.0;
+            final angle = (30 + rand.nextDouble() * 30) * (math.pi / 180);
+            final branchDirection = rand.nextBool() ? 1.0 : -1.0;
 
             double bdx = math.sin(angle) * branchDirection * branchStep;
             double bdz = math.cos(angle) * branchStep;
@@ -275,7 +288,7 @@ class RootArchitectureSolver {
                   SimulationPlot.minNormalizedX,
                   SimulationPlot.maxNormalizedX,
                 ),
-                z: (tip.z + bdz).clamp(0.0, 0.985),
+                z: (tip.z + bdz).clamp(0.0, profileMaxDepth),
                 radius: tip.radius * 0.65, // Lateral is always thinner
                 isTip: true,
                 parentIndex: tipIdx,

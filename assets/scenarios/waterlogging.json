@@ -149,7 +149,7 @@
     {
       "id": "wet_yield",
       "title": "Maintain Plant Turgor",
-      "targetValue": 30.0,
+      "targetValue": 250.0,
       "type": "yield"
     },
     {

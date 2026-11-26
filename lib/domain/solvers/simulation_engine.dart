@@ -5,7 +5,6 @@ import '../../core/simulation_constants.dart';
 import '../models/biophysical_state.dart';
 import '../models/soil_layer.dart';
 import '../models/plant.dart';
-import '../models/simulation_plot.dart';
 import 'hydrology_solver.dart';
 import 'chemistry_solver.dart';
 import 'aggregation_solver.dart';
@@ -293,6 +292,8 @@ class SimulationEngine {
     );
 
     // 7. Individual Plant Growth (Solve for each plant in the collection)
+    final double activeColonization =
+        state.mycorrhizaState?.rootColonization ?? 0.0;
     final List<Plant> updatedPlants = [];
     for (final plant in state.plants) {
       final (nextPlant, nextLayers) = PlantSolver.solve(
@@ -303,90 +304,48 @@ class SimulationEngine {
         atmCO2: state.atmCO2,
         relativeHumidity: effectiveRh,
         solarRadiation: state.solarRadiation,
+        mycorrhizaColonization: activeColonization,
       );
       updatedPlants.add(nextPlant);
 
-      // Update profile with rhizosphere hotspots and chemistry changes from THIS plant
-      // In a multi-plant scenario, hotspots will accumulate across all plants.
+      // Update profile with rhizosphere hotspots, pH, and mass-conserving nutrient uptake
       updatedProfile = updatedProfile.copyWith(layers: nextLayers);
     }
 
-    // 7.5 Mycorrhiza Symbiosis (Coupled with all plants and cover crop)
-    // Modular initialization: ensures state exists even if scenario doesn't provide it.
-    var currentMycorrhizaState =
+    // 7.5 Mycorrhiza Symbiosis (Integrated once per step across the plant community + cover crop)
+    final currentMycorrhizaState =
         state.mycorrhizaState ??
         MycorrhizaState.initial(updatedProfile.layers.length);
 
-    // a) Actual Plants
-    for (int pIdx = 0; pIdx < updatedPlants.length; pIdx++) {
-      final plant = updatedPlants[pIdx];
-      // Young or small plants have minimal mycorrhizal interaction
-      if (plant.totalBiomass < 5.0) continue;
+    final double daylightFactor = (state.solarRadiation / 600.0).clamp(
+      0.05,
+      1.2,
+    );
+    // Daily photosynthate estimate in [g C / day] (~8% of dry mass [g] per bright day)
+    final List<double> dailyPhotosynthates = updatedPlants
+        .map((p) => (p.totalBiomass * 1e-3) * 0.08 * daylightFactor)
+        .toList();
 
-      final mycorrhizaResult = MycorrhizaSolver.solve(
-        updatedProfile,
-        plant,
-        currentMycorrhizaState,
-        dt,
-        dailyPhotosynthate: plant.totalBiomass * 0.01,
-      );
+    final mycorrhizaResult = MycorrhizaSolver.solveCommunity(
+      updatedProfile,
+      updatedPlants,
+      currentMycorrhizaState,
+      dt,
+      dailyPhotosynthates: dailyPhotosynthates,
+      hasCoverCrop: state.hasCoverCrop,
+    );
+    updatedProfile = mycorrhizaResult.profile;
+    final List<Plant> plantsAfterMyco = List<Plant>.from(
+      mycorrhizaResult.plants,
+    );
+    final updatedMycorrhizaState = mycorrhizaResult.mycorrhizaState;
 
-      updatedProfile = mycorrhizaResult.profile;
-      updatedPlants[pIdx] = mycorrhizaResult.plant;
-      currentMycorrhizaState = mycorrhizaResult.mycorrhizaState;
-    }
-
-    // b) Cover Crop (Virtual participant in the Wood Wide Web)
-    if (state.hasCoverCrop) {
-      // Create a virtual plant proxy for the cover crop
-      final virtualCoverPlant = Plant(
-        id: "cover_crop_proxy",
-        species: "CoverCrop",
-        age: 30.0,
-        height: 0.05,
-        lai: 1.5, // High surface coverage
-        turgorPressure: 0.8,
-        nitrogenUptake: 0.0,
-        waterUptake: 0.0,
-        totalBiomass: 500.0,
-        rootBiomass: 200.0,
-        // Roots are distributed across top layers
-        rootSystem: [
-          const RootNode(x: 0.2, z: 0.05, radius: 0.001, isTip: true),
-          const RootNode(
-            x: SimulationPlot.centerNormalizedX,
-            z: 0.10,
-            radius: 0.001,
-            isTip: true,
-          ),
-          const RootNode(x: 0.8, z: 0.05, radius: 0.001, isTip: true),
-        ],
-      );
-
-      final mycorrhizaResult = MycorrhizaSolver.solve(
-        updatedProfile,
-        virtualCoverPlant,
-        currentMycorrhizaState,
-        dt,
-        dailyPhotosynthate:
-            virtualCoverPlant.totalBiomass *
-            0.005, // Lower C allocation than primary crop
-      );
-
-      updatedProfile = mycorrhizaResult.profile;
-      // We don't save the virtual plant back, but its effects on the profile and state persist
-      currentMycorrhizaState = mycorrhizaResult.mycorrhizaState;
-    }
-
-    final updatedMycorrhizaState = currentMycorrhizaState;
-
-    // 8. Apply Plant-induced Sinks (Coupling all plants to soil layers)
+    // 8. Apply Remaining Plant-induced Sinks (K mass-flow & root carbon exudation)
+    // N, P, Ca, and Mg uptake was already deducted mass-conservatively in PlantNutrientUptakeSolver.
     final coupledLayers = List<SoilLayer>.from(updatedProfile.layers);
-
-    // First, aggregate sinks from all plants into a zero-allocation buffer
     final buffer = NutrientBuffer(coupledLayers.length);
 
-    for (final plant in updatedPlants) {
+    for (final plant in plantsAfterMyco) {
       PlantSolver.accumulateSinks(
         plant,
         updatedProfile,
@@ -396,54 +355,55 @@ class SimulationEngine {
       );
     }
 
-    // Then, apply aggregated sinks from the buffer. The bounds are model
-    // parameters: a different cap changes how much nutrient can remain in a
-    // layer after uptake.
-    final double nitrateMax = ModelConfig.of('nitrateMax');
-    final double ammoniumMax = ModelConfig.of('ammoniumMax');
     final double potassiumMax = ModelConfig.of('potassiumMax');
-    final double phosphateMax = ModelConfig.of('phosphateMax');
-    final double calciumMax = ModelConfig.of('solutionCalciumMax');
-    final double magnesiumMax = ModelConfig.of('solutionMagnesiumMax');
     final double pomMax = ModelConfig.of('particulateOrganicMatterMax');
+    double totalExudedCarbonKg = 0.0;
     for (int i = 0; i < coupledLayers.length; i++) {
       final l = coupledLayers[i];
+      final double exudedKgM3 = buffer.carbonSource[i] * dt;
+      totalExudedCarbonKg += exudedKgM3 * l.thickness;
+      final double newPom = (l.particulateOrganicMatter + exudedKgM3).clamp(
+        0.0,
+        pomMax,
+      );
       coupledLayers[i] = l.copyWith(
-        nitrateContent: (l.nitrateContent - buffer.nitrate[i] * dt).clamp(
-          0.0,
-          nitrateMax,
-        ),
-        ammoniumContent: (l.ammoniumContent - buffer.ammonium[i] * dt).clamp(
-          0.0,
-          ammoniumMax,
-        ),
         potassiumContent: (l.potassiumContent - buffer.potassium[i] * dt).clamp(
           0.0,
           potassiumMax,
         ),
-        phosphateContent: (l.phosphateContent - buffer.phosphate[i] * dt).clamp(
-          0.0,
-          phosphateMax,
-        ),
-        solutionCalcium: (l.solutionCalcium - buffer.calcium[i] * dt).clamp(
-          0.0,
-          calciumMax,
-        ),
-        solutionMagnesium: (l.solutionMagnesium - buffer.magnesium[i] * dt)
-            .clamp(0.0, magnesiumMax),
-        particulateOrganicMatter:
-            (l.particulateOrganicMatter + buffer.carbonSource[i] * dt).clamp(
-              0.0,
-              pomMax,
-            ),
+        particulateOrganicMatter: newPom,
+        labileCarbon: newPom,
+        organicCarbon: newPom + l.mineralAssociatedOrganicMatter,
       );
+    }
+
+    // Deduct exuded carbon from plants to preserve plant-soil carbon balance
+    // (1 kg C ≈ 2.2e6 mg dry matter).
+    if (totalExudedCarbonKg > 0 && plantsAfterMyco.isNotEmpty) {
+      final double totalPlantMass = plantsAfterMyco.fold(
+        0.0,
+        (s, p) => s + p.totalBiomass,
+      );
+      if (totalPlantMass > 0) {
+        final double totalExudedDryMg = totalExudedCarbonKg * 2.2e6;
+        for (int i = 0; i < plantsAfterMyco.length; i++) {
+          final p = plantsAfterMyco[i];
+          final double share = p.totalBiomass / totalPlantMass;
+          final double nextBiomass = (p.totalBiomass - totalExudedDryMg * share)
+              .clamp(10.0, 1e9);
+          plantsAfterMyco[i] = p.copyWith(
+            totalBiomass: nextBiomass,
+            rootBiomass: p.rootBiomass.clamp(5.0, nextBiomass * 0.8),
+          );
+        }
+      }
     }
 
     updatedProfile = updatedProfile.copyWith(layers: coupledLayers);
 
     return state.copyWith(
       profile: updatedProfile,
-      plants: updatedPlants,
+      plants: plantsAfterMyco,
       timeElapsed: state.timeElapsed + dt,
       airTemperature: effectiveAirTemp,
       relativeHumidity: effectiveRh,

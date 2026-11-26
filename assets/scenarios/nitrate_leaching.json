@@ -41,7 +41,7 @@
         "co2Content": 0.02,
         "microbialBiomass": 300.0,
         "epsContent": 2.0,
-        "fungalHyphaeDensity": 1.5,
+        "fungalHyphaeDensity": 0.85,
         "necromass": 10.0,
         "organicCarbon": 3.0,
         "particulateOrganicMatter": 1.0,
@@ -149,13 +149,13 @@
     {
       "id": "leach_protect",
       "title": "Minimize Leaching",
-      "targetValue": 20.0,
+      "targetValue": 18.0,
       "type": "pollution"
     },
     {
       "id": "leach_yield",
       "title": "Maintain Growth",
-      "targetValue": 40.0,
+      "targetValue": 350.0,
       "type": "yield"
     }
   ],

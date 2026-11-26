@@ -44,10 +44,12 @@
         "fungalHyphaeDensity": 0.1,
         "necromass": 5.0,
         "organicCarbon": 50.0,
-        "particulateOrganicMatter": 1.0,
+        "particulateOrganicMatter": 45.0,
         "mineralAssociatedOrganicMatter": 5.0,
+        "labileCarbon": 45.0,
+        "stableCarbon": 5.0,
         "organicNitrogen": 100.0,
-        "nitrogenContent": 1.0
+        "nitrogenContent": 4.0
       },
       {
         "id": "B",
@@ -87,10 +89,12 @@
         "fungalHyphaeDensity": 0.05,
         "necromass": 2.0,
         "organicCarbon": 10.0,
-        "particulateOrganicMatter": 0.5,
+        "particulateOrganicMatter": 8.0,
         "mineralAssociatedOrganicMatter": 2.0,
+        "labileCarbon": 8.0,
+        "stableCarbon": 2.0,
         "organicNitrogen": 100.0,
-        "nitrogenContent": 0.5
+        "nitrogenContent": 2.0
       }
     ],
     "surfaceAlbedo": 0.25,
@@ -106,13 +110,13 @@
     {
       "id": "lock_carbon",
       "title": "Build Stable Carbon",
-      "targetValue": 60.0,
+      "targetValue": 10.0,
       "type": "carbon"
     },
     {
       "id": "lock_growth",
       "title": "Fix Nitrogen Lock",
-      "targetValue": 50.0,
+      "targetValue": 350.0,
       "type": "yield"
     }
   ],
