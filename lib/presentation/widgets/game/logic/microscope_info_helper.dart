@@ -48,6 +48,58 @@ class MicroscopeInfoHelper {
     };
   }
 
+  /// Compact live biophysical readings displayed directly in the Nanovision
+  /// HUD and below the microscope lens so users always see real-time data
+  /// even when the full inspection card is closed.
+  static List<({String label, String value})> getLiveTelemetry({
+    required MagnifierType type,
+    required AppLocalizations l,
+    required BiophysicalState state,
+  }) {
+    final topLayer = state.profile.layers.first;
+    final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
+    final tempC = topLayer.temperature - 273.15;
+    final transpMmH = plant.actualTranspiration * 3.6e6;
+
+    return switch (type) {
+      MagnifierType.apicalMeristem => [
+        (label: l.heightLabel, value: '${(plant.height * 100).toStringAsFixed(1)} cm'),
+        (label: l.turgorLabel, value: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%'),
+        (label: 'PAR', value: '${state.solarRadiation.toStringAsFixed(0)} W/m²'),
+      ],
+      MagnifierType.leaf => [
+        (label: l.turgorLabel, value: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%'),
+        (label: 'gs', value: '${plant.stomatalConductance.toStringAsFixed(2)} mol/m²s'),
+        (label: l.laiLabel, value: plant.lai.toStringAsFixed(2)),
+      ],
+      MagnifierType.stem => [
+        (label: 'Ψ_leaf', value: '${plant.psiLeaf.toStringAsFixed(2)} MPa'),
+        (label: l.fluxLabel, value: '${transpMmH.toStringAsFixed(2)} mm/h'),
+        (label: l.turgorLabel, value: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%'),
+      ],
+      MagnifierType.root => [
+        (label: 'θ', value: '${(topLayer.waterContent * 100).toStringAsFixed(0)}%'),
+        (label: l.rootNodes, value: '${plant.rootSystem.length}'),
+        (label: l.turgorLabel, value: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%'),
+      ],
+      MagnifierType.rhizosphere => [
+        (label: l.phLabel, value: topLayer.ph.toStringAsFixed(2)),
+        (label: 'Eh', value: '${topLayer.redoxPotential.toStringAsFixed(0)} mV'),
+        (label: l.microbes, value: '${topLayer.microbialBiomass.toStringAsFixed(1)} kg/m³'),
+      ],
+      MagnifierType.microbe => [
+        (label: l.co2Label, value: '${topLayer.co2Content.toStringAsFixed(3)} mol/m³'),
+        (label: l.temperature, value: '${tempC.toStringAsFixed(1)} °C'),
+        (label: l.microbes, value: '${topLayer.microbialBiomass.toStringAsFixed(1)} kg/m³'),
+      ],
+      MagnifierType.soilStructure => [
+        (label: l.stability, value: '${(topLayer.aggregateStability * 100).toStringAsFixed(0)}%'),
+        (label: l.porosity, value: '${(topLayer.porosity * 100).toStringAsFixed(0)}%'),
+        (label: 'θ', value: '${(topLayer.waterContent * 100).toStringAsFixed(0)}%'),
+      ],
+    };
+  }
+
   static HoverInfo createHoverInfo({
     required MagnifierType type,
     required AppLocalizations l,
@@ -58,6 +110,8 @@ class MicroscopeInfoHelper {
     final topLayer = state.profile.layers.first;
     final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
     final magLevel = getMagnificationLevel(type);
+    final tempC = topLayer.temperature - 273.15;
+    final transpMmH = plant.actualTranspiration * 3.6e6;
 
     String title;
     String desc;
@@ -70,9 +124,12 @@ class MicroscopeInfoHelper {
         desc = l.meristemDesc;
         formula = 'd(Cell)/dt = μ · N · P';
         stats = {
-          l.tissueLabel: l.meristematic,
-          l.stateLabel: l.undifferentiated,
-          l.rateLabel: l.highDivision,
+          l.heightLabel: '${(plant.height * 100).toStringAsFixed(1)} cm',
+          l.turgorLabel: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%',
+          'PAR': '${state.solarRadiation.toStringAsFixed(0)} W/m²',
+          l.rateLabel: plant.turgorPressure > 0.6
+              ? l.activeGrowth
+              : l.stressedState,
         };
         break;
 
@@ -81,24 +138,22 @@ class MicroscopeInfoHelper {
         desc = l.plantCanopyDesc;
         formula = '6 CO₂ + 6 H₂O + hν → C₆H₁₂O₆ + 6 O₂';
         stats = {
-          l.typeLabel: l.leaf,
           l.turgorLabel: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%',
+          'gs': '${plant.stomatalConductance.toStringAsFixed(2)} mol/m²s',
           l.heightLabel: '${(plant.height * 100).toStringAsFixed(1)} cm',
           l.laiLabel: plant.lai.toStringAsFixed(2),
-          l.processLabel: l.transpiration,
         };
         break;
 
       case MagnifierType.stem:
         title = '${l.stemCrossSection.toUpperCase()} ($magLevel)';
         desc = l.stemDesc;
-        final suction = (plant.waterUptake * 1000).toStringAsFixed(2);
         formula = 'J_v = L_p · (ΔΨ_p - σΔΨ_s)';
         stats = {
-          l.typeLabel: l.vascularTissue,
-          l.fluxLabel: '$suction µl/s',
-          l.roleLabel: l.transport,
+          'Ψ_leaf': '${plant.psiLeaf.toStringAsFixed(2)} MPa',
+          l.fluxLabel: '${transpMmH.toStringAsFixed(2)} mm/h',
           l.turgorPressure: '${(plant.turgorPressure * 100).toStringAsFixed(0)} %',
+          l.roleLabel: l.transport,
         };
         break;
 
@@ -107,10 +162,10 @@ class MicroscopeInfoHelper {
         desc = l.rootTissueDesc;
         formula = 'Ψ_root = Ψ_soil - r_axial · Flux';
         stats = {
-          l.typeLabel: l.root,
+          'θ': '${(topLayer.waterContent * 100).toStringAsFixed(0)}%',
           l.rootNodes: plant.rootSystem.length.toString(),
+          l.turgorLabel: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%',
           l.processLabel: l.uptake,
-          l.depthLabel: '${(topLayer.depth * 100).toStringAsFixed(0)} cm',
         };
         break;
 
@@ -119,10 +174,10 @@ class MicroscopeInfoHelper {
         desc = l.rhizosphereDesc;
         formula = 'C_exudate → Microbe_biomass + Enzymes';
         stats = {
-          l.locationLabel: l.rhizosphereLocation,
           l.microbialBiomassLabel: '${topLayer.microbialBiomass.toStringAsFixed(1)} kg/m³',
-          l.bioActivityLabel: topLayer.redoxPotential > 400 ? l.active : l.inhibited,
           l.phLabel: topLayer.ph.toStringAsFixed(2),
+          'Eh': '${topLayer.redoxPotential.toStringAsFixed(0)} mV',
+          l.bioActivityLabel: topLayer.redoxPotential > 400 ? l.active : l.inhibited,
         };
         break;
 
@@ -131,10 +186,10 @@ class MicroscopeInfoHelper {
         desc = l.microbialCellDesc;
         formula = 'C₆H₁₂O₆ + 6 O₂ → 6 CO₂ + 6 H₂O + ATP';
         stats = {
-          l.typeLabel: l.microbialCell,
           l.co2Label: '${topLayer.co2Content.toStringAsFixed(3)} mol/m³',
+          l.temperature: '${tempC.toStringAsFixed(1)} °C',
+          l.microbialBiomassLabel: '${topLayer.microbialBiomass.toStringAsFixed(1)} kg/m³',
           l.processLabel: l.metabolismLabel,
-          l.temperature: '${topLayer.temperature.toStringAsFixed(1)} K',
         };
         break;
 
@@ -143,10 +198,10 @@ class MicroscopeInfoHelper {
         desc = l.soilStructureTexture;
         formula = 'Stability = f(EPS, Clay, Fungal_Hyphae)';
         stats = {
-          l.typeLabel: l.hexMatrix,
           l.stabilityLabel(''): '${(topLayer.aggregateStability * 100).toStringAsFixed(0)}%',
           l.clayFractionLabel: '${(topLayer.clayFraction * 100).toStringAsFixed(0)}%',
           l.porosity: '${(topLayer.porosity * 100).toStringAsFixed(0)}%',
+          'θ': '${(topLayer.waterContent * 100).toStringAsFixed(0)}%',
         };
         break;
     }

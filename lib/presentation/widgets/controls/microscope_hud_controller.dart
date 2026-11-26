@@ -41,6 +41,14 @@ class MicroscopeHudController extends ConsumerWidget {
     final isInfoOpen = ref.watch(
       uIStateProvider.select((info) => info?.isPinned ?? false),
     );
+    final simState = ref.watch(displayedSimulationStateProvider);
+    final telemetry = simState.profile.layers.isNotEmpty
+        ? MicroscopeInfoHelper.getLiveTelemetry(
+            type: currentType,
+            l: l10n,
+            state: simState,
+          )
+        : const <({String label, String value})>[];
 
     return Material(
       color: Colors.transparent,
@@ -301,6 +309,38 @@ class MicroscopeHudController extends ConsumerWidget {
                       }).toList(),
                     ),
                   ),
+                  if (telemetry.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      key: const ValueKey('microscope-live-telemetry'),
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: telemetry.map((item) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF06B6D4).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: const Color(0xFF22D3EE).withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Text(
+                            '${item.label}: ${item.value}',
+                            style: const TextStyle(
+                              color: Color(0xFFE0F2FE),
+                              fontSize: 11,
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
                 ],
               ),
             ),

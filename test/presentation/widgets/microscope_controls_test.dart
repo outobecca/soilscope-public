@@ -126,11 +126,14 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Switching target on mobile must not auto-pin a covering HoverInfo card.
+      // Switching target on mobile must not auto-pin a covering HoverInfo card,
+      // while still showing live biophysical telemetry inside the HUD.
       await tester.tap(find.text('Lehti'));
       await tester.pumpAndSettle();
       expect(container.read(simulationSessionProvider).selectedInspectorType, equals('leaf'));
       expect(container.read(uIStateProvider), isNull);
+      expect(find.byKey(const ValueKey('microscope-live-telemetry')), findsOneWidget);
+      expect(find.textContaining('gs:'), findsOneWidget);
 
       // Tapping the info button opens the educational card; tapping again closes it.
       await tester.tap(find.byIcon(Icons.info_outline_rounded));

@@ -222,9 +222,13 @@ class ProcessMagnifierComponent extends PositionComponent
     canvas.restore();
     canvas.restore();
 
-    // 4. Labels & Pointers
+    // 4. Labels, Pointers & Unclipped Live Readout Pill
     if (_scale > 0.8) {
       _drawAnatomyLabels(canvas, center);
+      final state = game.simulationState;
+      if (state != null && state.profile.layers.isNotEmpty) {
+        _drawValueLabel(canvas, center, _liveReadoutText(state));
+      }
     }
 
     // Scanning line effect
@@ -361,13 +365,12 @@ class ProcessMagnifierComponent extends PositionComponent
     final guardPaint = (_guardPaint..color = const Color(0xFF81C784).withValues(alpha: _opacity));
     canvas.drawOval(Rect.fromCenter(center: center + Offset(-6 - stomaOpening/2, 85), width: 12, height: 18), guardPaint);
     canvas.drawOval(Rect.fromCenter(center: center + Offset(6 + stomaOpening/2, 85), width: 12, height: 18), guardPaint);
-
-    _drawValueLabel(canvas, center, '${(plant.turgorPressure * 100).toStringAsFixed(0)}% ${game.l10n.turgorLabel}');
   }
 
   void _drawStemDetail(Canvas canvas, Offset center, double time, BiophysicalState state) {
     final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
-    final flowSpeed = (plant.waterUptake * 50).clamp(0.5, 5.0);
+    final transpMmH = plant.actualTranspiration * 3.6e6;
+    final flowSpeed = (0.8 + transpMmH * 2.5 + plant.waterUptake * 20).clamp(0.6, 6.0);
 
     final nContent = state.profile.layers.first.nitrateContent + state.profile.layers.first.ammoniumContent;
     final isDeficient = nContent < 15.0;
@@ -394,42 +397,51 @@ class ProcessMagnifierComponent extends PositionComponent
       canvas.drawCircle(center + Offset(math.cos(a) * d, math.sin(a) * d), 10, (_texturePaint..color = const Color(0xFFC8E6C9).withValues(alpha: _opacity * 0.2)));
     }
 
-    // 4. Vascular Bundles arranged in a ring
+    // 4. Vascular Bundles arranged in a stable ring (no artificial spinning)
+    final double turgorFactor = plant.turgorPressure.clamp(0.2, 1.0);
     for (int i = 0; i < 8; i++) {
-      final angle = i * (math.pi * 2 / 8) + time * 0.1;
-      final bundlePos = center + Offset(math.cos(angle) * 75, math.sin(angle) * 75);
+      final angle = i * (math.pi * 2 / 8) - math.pi / 2;
+      final bundlePos = center + Offset(math.cos(angle) * 70, math.sin(angle) * 70);
       
       canvas.save();
       canvas.translate(bundlePos.dx, bundlePos.dy);
-      canvas.rotate(angle);
+      canvas.rotate(angle + math.pi / 2);
       
       // Phloem (Outer, Teal)
       canvas.drawPath(
-        Path()..moveTo(-10, -5)..quadraticBezierTo(0, -15, 10, -5)..lineTo(8, 5)..lineTo(-8, 5)..close(),
-        (_phloemPaint..color = const Color(0xFF4DB6AC).withValues(alpha: _opacity)),
+        Path()..moveTo(-11, -6)..quadraticBezierTo(0, -16, 11, -6)..lineTo(9, 4)..lineTo(-9, 4)..close(),
+        (_phloemPaint..color = const Color(0xFF26A69A).withValues(alpha: _opacity * (0.7 + 0.3 * turgorFactor))),
       );
       
-      // Xylem (Inner, Red, Upward flow)
-      final xylemPulse = 0.8 + 0.2 * math.sin(time * flowSpeed + i);
+      // Xylem (Inner, Crimson/Coral, pulsing with real transpiration flux)
+      final xylemPulse = 0.72 + 0.28 * math.sin(time * flowSpeed + i * 0.8);
       canvas.drawPath(
-        Path()..moveTo(-8, 8)..lineTo(8, 8)..lineTo(5, 20)..quadraticBezierTo(0, 25, -5, 20)..close(),
-        (_xylemPaint..color = const Color(0xFFE57373).withValues(alpha: _opacity * xylemPulse)),
+        Path()..moveTo(-9, 6)..lineTo(9, 6)..lineTo(6, 20)..quadraticBezierTo(0, 26, -6, 20)..close(),
+        (_xylemPaint..color = const Color(0xFFEF5350).withValues(alpha: _opacity * xylemPulse)),
       );
       
-      // Xylem flow particles
-      final pPos = (time * flowSpeed * 2 + i * 5) % 30;
-      canvas.drawCircle(Offset(0, 20 - pPos), 2, (_xylemParticlePaint..color = Colors.white.withValues(alpha: _opacity * 0.5)));
+      // Xylem vessel lumens (water transport conduits)
+      canvas.drawCircle(
+        const Offset(-3, 13),
+        2.6,
+        _xylemParticlePaint..color = const Color(0xFF38BDF8).withValues(alpha: _opacity * (0.4 + 0.5 * xylemPulse)),
+      );
+      canvas.drawCircle(
+        const Offset(3, 13),
+        2.6,
+        _xylemParticlePaint..color = const Color(0xFF38BDF8).withValues(alpha: _opacity * (0.4 + 0.5 * xylemPulse)),
+      );
+      canvas.drawCircle(
+        const Offset(0, 19),
+        2.0,
+        _xylemParticlePaint..color = Colors.white.withValues(alpha: _opacity * 0.6),
+      );
       
       canvas.restore();
     }
-    
-    _drawValueLabel(canvas, center, '${(plant.waterUptake * 1000).toStringAsFixed(2)} µl/s ${game.l10n.fluxLabel}');
   }
 
   void _drawRootDetail(Canvas canvas, Offset center, double time, BiophysicalState state) {
-    final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
-    final health = plant.turgorPressure;
-
     final nContent = state.profile.layers.first.nitrateContent + state.profile.layers.first.ammoniumContent;
     final isDeficient = nContent < 15.0;
     
@@ -486,16 +498,18 @@ class ProcessMagnifierComponent extends PositionComponent
       );
     }
 
-    // 7. Symplastic Flow (Water moving through cells to xylem)
-    final flowColor = const Color(0xFF38BDF8).withValues(alpha: _opacity * 0.6);
+    // 7. Symplastic Flow (Water moving through cells to xylem — driven by soil θ)
+    final moistureRatio = (state.profile.layers.first.waterContent /
+            state.profile.layers.first.porosity.clamp(0.1, 1.0))
+        .clamp(0.15, 1.0);
+    final flowColor = const Color(0xFF38BDF8).withValues(alpha: _opacity * (0.35 + 0.55 * moistureRatio));
+    final flowRate = 0.25 + moistureRatio * 0.65;
     for (int i = 0; i < 6; i++) {
-      final t = (time * 0.4 + i * 0.2) % 1.0;
+      final t = (time * flowRate + i * 0.2) % 1.0;
       final d = 110 - t * 75;
-      final a = i * math.pi / 3 + time * 0.1;
+      final a = i * math.pi / 3;
       canvas.drawCircle(center + Offset(math.cos(a) * d, math.sin(a) * d), 2.5, (_flowPaint..color = flowColor));
     }
-
-    _drawValueLabel(canvas, center, '${game.l10n.rootTipLabel}: ${health > 0.8 ? game.l10n.activeGrowth : game.l10n.stressedState}');
   }
 
   void _drawRhizosphereDetail(Canvas canvas, Offset center, double time, BiophysicalState state) {
@@ -527,9 +541,13 @@ class ProcessMagnifierComponent extends PositionComponent
       canvas.restore();
     }
 
-    // 2. Ion Adsorption (NH4+ to clay)
+    // 2. Ion Adsorption (NH4+ to clay — count scales with mineral N)
+    final topLayer = state.profile.layers.first;
+    final ionCount = ((topLayer.ammoniumContent + topLayer.nitrateContent) / 5.0)
+        .round()
+        .clamp(2, 10);
     final ammoniumPaint = (_ammoniumPaint..color = const Color(0xFF8F40AD).withValues(alpha: _opacity));
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < ionCount; i++) {
       final ax = center.dx - 30 + math.sin(time + i) * 50;
       final ay = center.dy - 40 + math.cos(time * 0.8 + i) * 60;
       canvas.drawCircle(Offset(ax, ay), 4.5, ammoniumPaint);
@@ -545,7 +563,6 @@ class ProcessMagnifierComponent extends PositionComponent
       final pos = start + (end - start) * p;
       canvas.drawCircle(pos, 2, ionPaint);
     }
-    _drawValueLabel(canvas, center, game.l10n.ionExchangePriming);
   }
 
   void _drawMicrobeDetail(Canvas canvas, Offset center, double time, BiophysicalState state) {
@@ -579,53 +596,113 @@ class ProcessMagnifierComponent extends PositionComponent
       final phase = (time * activity + i) % (math.pi * 2);
       canvas.drawCircle(center + Offset(70 + stretch / 2 + (phase / (math.pi * 2)) * 80, math.sin(i * 1.5) * 20), 3, enzymeP);
     }
-    _drawValueLabel(canvas, center, '${layer.co2Content.toStringAsFixed(3)} mol CO₂');
   }
 
   void _drawApicalMeristemDetail(Canvas canvas, Offset center, double time, BiophysicalState state) {
-    final domePaint = (_domePaint..color = const Color(0xFFBEF264).withValues(alpha: _opacity * 0.9));
-    final wallPaint = (_wallDomePaint..color = const Color(0xFF65A30D).withValues(alpha: _opacity * 0.5));
+    final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
+    final topLayer = state.profile.layers.first;
+    final turgor = plant.turgorPressure.clamp(0.1, 1.0);
+    final nContent = topLayer.nitrateContent + topLayer.ammoniumContent;
+    final parFactor = (state.solarRadiation / 600.0).clamp(0.2, 1.0);
+    final divisionRate = (turgor * parFactor).clamp(0.15, 1.0);
 
-    final path = Path()
-      ..moveTo(center.dx - 40, center.dy + 60)
-      ..cubicTo(center.dx - 40, center.dy - 30, center.dx + 40, center.dy - 30, center.dx + 40, center.dy + 60)
-      ..close();
-    canvas.drawPath(path, domePaint);
-    canvas.drawPath(path, wallPaint);
+    // Tissue hue shifts from healthy chlorophyll green to amber when stressed.
+    final baseHue = nContent < 15.0
+        ? const Color(0xFFD4E157)
+        : Color.lerp(const Color(0xFF9CCC65), const Color(0xFF66BB6A), turgor)!;
+    final tunicaColor = Color.lerp(baseHue, const Color(0xFFDCEDC8), 0.35)!;
+    final wallPaint = (_wallDomePaint..color = const Color(0xFF2E7D32).withValues(alpha: _opacity * 0.6));
 
-    final primPaint = (_primPaint..color = const Color(0xFF84CC16).withValues(alpha: _opacity * 0.8));
+    // 1. Leaf Primordia (flanking young leaves)
+    final primPaint = (_primPaint..color = baseHue.withValues(alpha: _opacity * 0.88));
     final leftPrim = Path()
-      ..moveTo(center.dx - 35, center.dy + 30)
-      ..cubicTo(center.dx - 70, center.dy - 10, center.dx - 50, center.dy - 40, center.dx - 25, center.dy + 10)
+      ..moveTo(center.dx - 38, center.dy + 55)
+      ..cubicTo(center.dx - 78, center.dy + 5, center.dx - 64, center.dy - 48, center.dx - 28, center.dy - 2)
       ..close();
     canvas.drawPath(leftPrim, primPaint);
     canvas.drawPath(leftPrim, wallPaint);
 
     final rightPrim = Path()
-      ..moveTo(center.dx + 35, center.dy + 30)
-      ..cubicTo(center.dx + 70, center.dy - 10, center.dx + 50, center.dy - 40, center.dx + 25, center.dy + 10)
+      ..moveTo(center.dx + 38, center.dy + 55)
+      ..cubicTo(center.dx + 78, center.dy + 5, center.dx + 64, center.dy - 48, center.dx + 28, center.dy - 2)
       ..close();
     canvas.drawPath(rightPrim, primPaint);
     canvas.drawPath(rightPrim, wallPaint);
 
-    final rand = math.Random(123);
-    for (int i = 0; i < 30; i++) {
-      final dx = (rand.nextDouble() - 0.5) * 50;
-      final dy = (rand.nextDouble() - 0.5) * 40 + 20;
-      final r = Rect.fromCenter(center: center + Offset(dx, dy), width: 8, height: 8);
-      canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(2)), (_cellPaint..color = const Color(0xFFD9F99D).withValues(alpha: _opacity * 0.9)));
-      canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(2)), wallPaint);
-      
-      canvas.drawCircle(center + Offset(dx, dy), 1.5, (_cellDotPaint..color = const Color(0xFF4D7C0F).withValues(alpha: _opacity * 0.8)));
-    }
+    // 2. Apical Dome (Corpus) with vertical tissue gradient
+    final domeRect = Rect.fromLTWH(center.dx - 44, center.dy - 36, 88, 104);
+    final domePaint = _domePaint
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          tunicaColor.withValues(alpha: _opacity * 0.95),
+          baseHue.withValues(alpha: _opacity * 0.92),
+          const Color(0xFF33691E).withValues(alpha: _opacity * 0.9),
+        ],
+      ).createShader(domeRect);
 
-    _drawValueLabel(canvas, center, game.l10n.activeCellDivision.toUpperCase());
+    final path = Path()
+      ..moveTo(center.dx - 44, center.dy + 68)
+      ..cubicTo(center.dx - 44, center.dy - 32, center.dx + 44, center.dy - 32, center.dx + 44, center.dy + 68)
+      ..close();
+    canvas.drawPath(path, domePaint);
+    canvas.drawPath(path, wallPaint);
+
+    // 3. Procambium vascular strands rising toward the central zone
+    final procambiumPaint = _cpLinePaint
+      ..color = const Color(0xFF1B5E20).withValues(alpha: _opacity * 0.35);
+    canvas.drawLine(
+      Offset(center.dx - 14, center.dy + 66),
+      Offset(center.dx - 8, center.dy + 12),
+      procambiumPaint,
+    );
+    canvas.drawLine(
+      Offset(center.dx + 14, center.dy + 66),
+      Offset(center.dx + 8, center.dy + 12),
+      procambiumPaint,
+    );
+
+    // 4. Dividing meristematic cells (L1/L2 tunica + central zone with mitotic pulse)
+    final rand = math.Random(123);
+    for (int i = 0; i < 24; i++) {
+      final row = i ~/ 6;
+      final col = i % 6;
+      final dx = (col - 2.5) * 11.5 + (rand.nextDouble() - 0.5) * 2.5;
+      final dy = -6.0 + row * 13.0 + (rand.nextDouble() - 0.5) * 2.0;
+      if (dx.abs() > 32 - (row == 0 ? 10 : 0)) continue;
+
+      final pulse = 0.5 + 0.5 * math.sin(time * (2.0 + divisionRate * 5.0) + i * 0.9);
+      final cellRect = Rect.fromCenter(center: center + Offset(dx, dy), width: 9.5, height: 9.5);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(cellRect, const Radius.circular(2.5)),
+        _cellPaint..color = const Color(0xFFE6EE9C).withValues(alpha: _opacity * (0.65 + 0.25 * pulse)),
+      );
+      canvas.drawRRect(RRect.fromRectAndRadius(cellRect, const Radius.circular(2.5)), wallPaint);
+
+      // Mitotic nucleus glow proportional to live growth activity
+      canvas.drawCircle(
+        center + Offset(dx, dy),
+        1.6 + pulse * 0.8 * divisionRate,
+        _cellDotPaint..color = const Color(0xFF1B5E20).withValues(alpha: _opacity * (0.6 + 0.4 * pulse)),
+      );
+    }
   }
 
   void _drawSoilStructureDetail(Canvas canvas, Offset center, double time, BiophysicalState state) {
     final layer = state.profile.layers.first;
     final rand = math.Random(42);
     final stability = layer.aggregateStability;
+    final satRatio = (layer.waterContent / layer.porosity.clamp(0.1, 1.0)).clamp(0.0, 1.0);
+
+    // 0. Pore water film filling the lower portion of the soil pore space
+    if (satRatio > 0.02) {
+      final waterTop = center.dy + radius - (radius * 2 * satRatio * 0.75);
+      canvas.drawRect(
+        Rect.fromLTRB(center.dx - radius, waterTop, center.dx + radius, center.dy + radius),
+        _sharedFillPaint..color = const Color(0xFF0EA5E9).withValues(alpha: _opacity * (0.14 + 0.22 * satRatio)),
+      );
+    }
     
     // 1. Aggregates
     final ap = (_apPaint..color = Color.lerp(const Color(0xFF78350F), const Color(0xFF451A03), stability)!.withValues(alpha: _opacity));
@@ -633,9 +710,10 @@ class ProcessMagnifierComponent extends PositionComponent
       canvas.drawCircle(center + Offset(-70 + rand.nextDouble() * 140, -70 + rand.nextDouble() * 140), (15 + rand.nextDouble() * 15) * (0.5 + stability), ap);
     }
 
-    // 2. Clay Platelets (Hexagons)
+    // 2. Clay Platelets (Hexagons — count reflects clayFraction)
+    final clayCount = (layer.clayFraction * 20).round().clamp(3, 14);
     final clayPaint = (_clayStructPaint..color = const Color(0xFF94A3B8).withValues(alpha: _opacity * 0.6));
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < clayCount; i++) {
       final pos = center + Offset(-90 + rand.nextDouble() * 180, -90 + rand.nextDouble() * 180);
       final path = Path();
       const r = 12.0;
@@ -652,13 +730,37 @@ class ProcessMagnifierComponent extends PositionComponent
       canvas.drawPath(path, clayPaint);
     }
 
-    // 3. Sand Grains (Jagged)
-    final sandPaint = (_sandPaint..color = const Color(0xFFFDE68A).withValues(alpha: _opacity * 0.4));
-    for (int i = 0; i < 4; i++) {
+    // 3. Sand Grains (Jagged — count reflects sandFraction)
+    final sandCount = (layer.sandFraction * 12).round().clamp(2, 10);
+    final sandPaint = (_sandPaint..color = const Color(0xFFFDE68A).withValues(alpha: _opacity * 0.45));
+    for (int i = 0; i < sandCount; i++) {
        canvas.drawRect(Rect.fromLTWH(center.dx - 100 + rand.nextDouble() * 200, center.dy - 100 + rand.nextDouble() * 200, 15, 15), sandPaint);
     }
+  }
 
-    _drawValueLabel(canvas, center, '${game.l10n.stability}: ${(stability * 100).toStringAsFixed(0)}%');
+  String _liveReadoutText(BiophysicalState state) {
+    final l = game.l10n;
+    final topLayer = state.profile.layers.first;
+    final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
+    final tempC = topLayer.temperature - 273.15;
+    final transpMmH = plant.actualTranspiration * 3.6e6;
+
+    return switch (type) {
+      MagnifierType.leaf =>
+        '${l.turgorLabel} ${(plant.turgorPressure * 100).toStringAsFixed(0)}% · gs ${plant.stomatalConductance.toStringAsFixed(2)}',
+      MagnifierType.stem =>
+        'Ψ ${plant.psiLeaf.toStringAsFixed(2)} MPa · ${transpMmH.toStringAsFixed(2)} mm/h',
+      MagnifierType.apicalMeristem =>
+        '${(plant.height * 100).toStringAsFixed(1)} cm · ${l.turgorLabel} ${(plant.turgorPressure * 100).toStringAsFixed(0)}%',
+      MagnifierType.root =>
+        'θ ${(topLayer.waterContent * 100).toStringAsFixed(0)}% · ${plant.turgorPressure > 0.7 ? l.activeGrowth : l.stressedState}',
+      MagnifierType.rhizosphere =>
+        'pH ${topLayer.ph.toStringAsFixed(1)} · ${topLayer.microbialBiomass.toStringAsFixed(1)} kg/m³',
+      MagnifierType.microbe =>
+        '${topLayer.co2Content.toStringAsFixed(3)} mol CO₂ · ${tempC.toStringAsFixed(1)} °C',
+      MagnifierType.soilStructure =>
+        '${l.stability} ${(topLayer.aggregateStability * 100).toStringAsFixed(0)}% · θ ${(topLayer.waterContent * 100).toStringAsFixed(0)}%',
+    };
   }
 
   void _drawGlow(Canvas canvas, Offset pos, double radius, Color color) {
@@ -671,7 +773,7 @@ class ProcessMagnifierComponent extends PositionComponent
         text: text,
         style: TextStyle(
           color: Colors.cyanAccent.withValues(alpha: _opacity),
-          fontSize: 12,
+          fontSize: _viewportScale < 1.0 ? 11 : 12,
           fontWeight: FontWeight.bold,
           fontFamily: 'monospace',
         ),
@@ -679,9 +781,11 @@ class ProcessMagnifierComponent extends PositionComponent
       textDirection: TextDirection.ltr,
     )..layout();
 
+    // Render cleanly BELOW the circular lens (outside the circular clipPath)
+    // so long localized labels are never clipped by the lens rim.
     final labelCenter = Offset(
       center.dx.roundToDouble(),
-      (center.dy + radius - 20).roundToDouble(),
+      (center.dy + effectiveRadius + 22).roundToDouble(),
     );
     final bgRect = RRect.fromRectAndRadius(
       Rect.fromCenter(
@@ -910,7 +1014,7 @@ class ProcessMagnifierComponent extends PositionComponent
       // is active and MicroscopeHudController sits at the very top (~108 px).
       // Keep the circular lens centered horizontally and safely below the HUD
       // (including its 36 px top title badge).
-      const double topHudReserve = 122.0;
+      const double topHudReserve = 148.0;
       const double titleClearance = 38.0;
       final bool hasPinnedInfo =
           game.ref.read(uIStateProvider)?.isPinned ?? false;
