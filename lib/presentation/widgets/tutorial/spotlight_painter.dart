@@ -19,6 +19,7 @@ class SpotlightPainter extends CustomPainter {
     switch (target) {
       case TutorialTargetArea.welcome:
       case TutorialTargetArea.canvas:
+      case TutorialTargetArea.timeline:
         return null;
 
       case TutorialTargetArea.inspection:
@@ -35,13 +36,6 @@ class SpotlightPainter extends CustomPainter {
       case TutorialTargetArea.controls:
         final btnWidth = isMobile ? 64.0 : 160.0;
         return Rect.fromLTWH(size.width - btnWidth - 16, 16, btnWidth, 54);
-
-      case TutorialTargetArea.timeline:
-        return Rect.fromCenter(
-          center: Offset(size.width * 0.5, size.height - 150),
-          width: math.min(size.width - 32, 700.0),
-          height: 64,
-        );
 
       case TutorialTargetArea.observation:
         return Rect.fromCenter(

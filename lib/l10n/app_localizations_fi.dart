@@ -3430,7 +3430,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get tutorialDashboardTitle => 'Tilannekeskus (HUD Dashboard)';
 
   @override
-  String get tutorialDashboardDesc => 'Työkalupalkin tilannekeskuksesta pääset tarkastelemaan maaprofiilin ja ilmakehän fysiikkaa sekä biokemiaa syvällisesti.';
+  String get tutorialDashboardDesc => 'Avaa Tilannekeskus yläkulman valikkopainikkeesta (☰) tarkastellaksesi maaprofiilin fysiikkaa ja biokemiaa syvällisesti.';
 
   @override
   String get tutorialDashboardPoint1 => 'Tarkastele kerroskohtaista kosteutta (θ), lämpötilaa, pH-arvoa, redokspotentiaalia ja sähkönjohtavuutta.';
@@ -3442,25 +3442,25 @@ class AppLocalizationsFi extends AppLocalizations {
   String get tutorialDashboardPoint3 => 'Seuraa orgaanisen aineksen MAOM- ja POM-hiilivarastoja sekä mikrobien aktiivisuutta.';
 
   @override
-  String get tutorialControlsTitle => 'Hallintapaneeli & Toimenpiteet';
+  String get tutorialControlsTitle => 'Hallinta & Viljelytoimenpiteet';
 
   @override
-  String get tutorialControlsDesc => 'Säädä maakerroksia, ilmakehää ja säätilaa sekä tee viljelytoimenpiteet työkalupalkista (Hallinta & Pikatoiminnot).';
+  String get tutorialControlsDesc => 'Säädä ilmakehää ja maakerroksia yläkulman Hallinta-valikosta (⚙) ja suorita pelilliset viljelytoimenpiteet alapalkin työkalupalkista (Pikatoiminnot).';
 
   @override
-  String get tutorialControlsPoint1 => 'Säädä säätilaa: auringon PAR-valosäteily, sade, ilman lämpötila ja CO₂-pitoisuus.';
+  String get tutorialControlsPoint1 => 'Säädä säätilaa ja maakerroksia Hallinta-valikosta (⚙): auringon PAR-valosäteily, sade, ilman lämpötila ja CO₂-pitoisuus.';
 
   @override
-  String get tutorialControlsPoint2 => 'Viljelytoimenpiteet: muokkaus, kastelu, typpi- ja fosforilannoitus, kerääjäkasvit, orgaaninen aines ja salaojitus löytyvät Pikatoiminnot → Toiminnot -valikosta.';
+  String get tutorialControlsPoint2 => 'Pelilliset viljelytoimenpiteet (muokkaus, kastelu, lannoitus, kerääjäkasvit, orgaaninen aines ja salaojitus) löytyvät alapalkin työkalupalkista (Pikatoiminnot).';
 
   @override
   String get tutorialControlsPoint3 => 'Huomioi: Liiallinen muokkaus tuhoaa sienirihmastoja ja ylilannoitus voi aiheuttaa nitraattihuuhtoutumaa.';
 
   @override
-  String get tutorialTimelineTitle => 'Aikajana & Simulaationopeus';
+  String get tutorialTimelineTitle => 'Toisto, Nopeus & Aikajana';
 
   @override
-  String get tutorialTimelineDesc => 'Hallitse ajan kulkua ja tarkkaile maaperän dynaamisia reaktioita lyhyellä ja pitkällä aikavälillä.';
+  String get tutorialTimelineDesc => 'Hallitse toistoa ja simulaationopeutta alapalkin työkalupalkista. Aikajana tulee näkyviin, kun historiaa on simuloitu tai esilaskettu.';
 
   @override
   String get tutorialTimelinePoint1 => 'Pysäytä simulaatio analysoidaksesi maaperän profiilia tietyllä ajanhetkellä.';
@@ -3523,7 +3523,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get stepCompactedClay2Title => 'Maan kuohkeutus ja syväjuuriset kasvit';
 
   @override
-  String get stepCompactedClay2Desc => 'Avaa oikea hallintapaneeli ja suorita mekaaninen muokkaus pintakerroksen avaamiseksi. Kokeile myös kylvää syväjuurista aluskasvia (sinimailanen tai öljyretikka), joka luo bioporeja.';
+  String get stepCompactedClay2Desc => 'Avaa alapalkin työkalupalkista Pikatoiminnot ja suorita mekaaninen muokkaus pintakerroksen avaamiseksi. Kokeile myös kylvää syväjuurista aluskasvia (sinimailanen tai öljyretikka), joka luo bioporeja.';
 
   @override
   String get stepCompactedClay3Title => 'Seuraa juuriston tunkeutumista';
@@ -3655,7 +3655,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get briefingCompactionProblem => 'Maan rakenne on raskaasti tiivistynyt: tilavuuspaino on kohonnut jopa 1700 kg/m³ ja huokoisuus on pudonnut alle 30 %. Vesi ei pääse imeytymään syvempiin kerroksiin vaan muodostaa pintaan lammikoita. Kasvin juuret eivät läpäise kovaa savikerrosta mekaanisen vastuksen vuoksi.';
 
   @override
-  String get briefingCompactionStep1 => 'Avaa oikean reunan hallintapaneeli ja suorita pintamaan muokkaus (äestys) murustamaan tiivistymää.';
+  String get briefingCompactionStep1 => 'Avaa alapalkin työkalupalkista Pikatoiminnot ja suorita pintamaan muokkaus (äestys) murustamaan tiivistymää.';
 
   @override
   String get briefingCompactionStep2 => 'Kylvä syväjuurinen kerääjäkasvi (Cover Crop), jonka pääjuuret kairaavat makrohuokosia pohjamaahan.';
@@ -3664,7 +3664,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get briefingCompactionStep3 => 'Vältä rankkasateita: pidä sademäärä maltillisena, jotta maahan jää riittävästi ilmatilaa ja vesi ei lietä pintaa.';
 
   @override
-  String get briefingCompactionStep4 => 'Seuraa vasemmasta tilannekeskuksesta kyllästyneen vedenjohtavuuden (kSat) ja huokoisuuden kehitystä.';
+  String get briefingCompactionStep4 => 'Seuraa yläkulman Tilannekeskuksesta (☰) kyllästyneen vedenjohtavuuden (kSat) ja huokoisuuden kehitystä.';
 
   @override
   String get briefingCompactionScience => 'van Genuchten -mallin ja 1D Richards -yhtälön mukaisesti tiivistyneessä maassa vedenjohtavuus romahtaa useita kertalukuja. Juuriston pituuskasvu pysähtyy, kun maan leikkauslujuus ylittää juuren soluturgorin.';
@@ -3691,7 +3691,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get briefingLockProblem => 'Maahan lisättiin suuri määrä hiilirikasta olkea, jolloin maaperän C/N-suhde nousi yli kriittisen arvon 25. Heterotrofiset maaperämikrobit kuluttavat kaiken vapaan typen (ammoniumin ja nitraatin) hajottaakseen hiiltä, jolloin viljelykasvi kärsii ankarasta typenpuutteesta.';
 
   @override
-  String get briefingLockStep1 => 'Suorita typpilannoitus (Fertilize) hallintapaneelista täydentämään kasveille heti käyttökelpoista typpeä.';
+  String get briefingLockStep1 => 'Suorita typpilannoitus alapalkin työkalupalkista (Pikatoiminnot) täydentämään kasveille heti käyttökelpoista typpeä.';
 
   @override
   String get briefingLockStep2 => 'Nosta lämpötilaa tai optimoi kosteus kiihdyttämään mikrobien hengitystä ja hajotustyötä.';
@@ -3727,10 +3727,10 @@ class AppLocalizationsFi extends AppLocalizations {
   String get briefingDefaultProblem => 'Tasapainota maaperän fysiikka ja biokemia kasvin terveen kasvun varmistamiseksi.';
 
   @override
-  String get briefingDefaultStep1 => 'Tarkastele maaprofiilin tilaa vasemmasta tilannekeskuksesta.';
+  String get briefingDefaultStep1 => 'Tarkastele maaprofiilin tilaa yläkulman Tilannekeskuksesta (☰).';
 
   @override
-  String get briefingDefaultStep2 => 'Säädä säätilaa ja toimenpiteitä oikeasta hallintapaneelista.';
+  String get briefingDefaultStep2 => 'Säädä ilmakehää ja maakerroksia Hallinta-valikosta (⚙) ja tee viljelytoimenpiteet alapalkin työkalupalkista.';
 
   @override
   String get briefingDefaultStep3 => 'Seuraa kestävyyspisteitä ja suorita skenaarion tavoitteet.';
@@ -3751,16 +3751,16 @@ class AppLocalizationsFi extends AppLocalizations {
   String get quickGuideClose => 'Sulje opas';
 
   @override
-  String get quickGuideCardUiDashboardTitle => 'Tilannekeskus (Dashboard - Vasen palkki)';
+  String get quickGuideCardUiDashboardTitle => 'Tilannekeskus (☰)';
 
   @override
   String get quickGuideCardUiDashboardBody => 'Avaa maaperän kerroskohtaiset mittarit: vesipitoisuus (θ), lämpötila, pH, sähkönjohtavuus (EC) ja redokspotentiaali (Eh). Sisältää myös maalajikolmion (Texture Triangle), jolla näet maannoksen koostumuksen.';
 
   @override
-  String get quickGuideCardUiControlsTitle => 'Hallintapaneeli & Viljely (Oikea palkki)';
+  String get quickGuideCardUiControlsTitle => 'Hallinta (⚙) & Työkalupalkki';
 
   @override
-  String get quickGuideCardUiControlsBody => 'Säädä sääolosuhteita (sade, auringonpaiste PAR, lämpötila, CO₂) sekä viljelytoimenpiteitä kuten kastelu, typpi- ja fosforilannoitus, kerääjäkasvit ja maan muokkaus.';
+  String get quickGuideCardUiControlsBody => 'Säädä sääolosuhteita (sade, auringonpaiste PAR, lämpötila, CO₂) ja maakerroksia Hallinta-valikosta (⚙). Tee viljelytoimenpiteet – kastelu, lannoitus, kerääjäkasvit ja maan muokkaus – alapalkin työkalupalkista.';
 
   @override
   String get quickGuideCardUiTimelineTitle => 'Aikajana & Nopeudensäätö (Alhaalla)';
@@ -3868,16 +3868,16 @@ class AppLocalizationsFi extends AppLocalizations {
   String get briefingButton => 'OHJE';
 
   @override
-  String get quickGuideUiDashboardTitle => 'Tilannekeskus (Dashboard - Vasen palkki)';
+  String get quickGuideUiDashboardTitle => 'Tilannekeskus (☰)';
 
   @override
   String get quickGuideUiDashboardBody => 'Avaa maaperän kerroskohtaiset mittarit: vesipitoisuus (θ), lämpötila, pH, sähkönjohtavuus (EC) ja redokspotentiaali (Eh). Sisältää myös maalajikolmion (Texture Triangle), jolla näet maannoksen koostumuksen.';
 
   @override
-  String get quickGuideUiControlsTitle => 'Hallintapaneeli & Viljely (Oikea palkki + Pikatoiminnot)';
+  String get quickGuideUiControlsTitle => 'Hallinta (⚙) & Työkalupalkki';
 
   @override
-  String get quickGuideUiControlsBody => 'Säädä sääolosuhteita (sade, auringonpaiste PAR, lämpötila, CO₂) oikeasta hallintapaneelista. Tee viljelytoimenpiteet – muokkaus, kastelu, typpi- ja fosforilannoitus, kerääjäkasvit, orgaaninen aines ja salaojitus – alapalkin Pikatoiminnot-painikkeesta.';
+  String get quickGuideUiControlsBody => 'Säädä sääolosuhteita (sade, auringonpaiste PAR, lämpötila, CO₂) ja maakerroksia yläkulman Hallinta-valikosta (⚙). Tee viljelytoimenpiteet – muokkaus, kastelu, typpi- ja fosforilannoitus, kerääjäkasvit, orgaaninen aines ja salaojitus – alapalkin työkalupalkista (Pikatoiminnot).';
 
   @override
   String get quickGuideUiTimelineTitle => 'Aikajana & Nopeudensäätö (Alhaalla)';

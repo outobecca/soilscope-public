@@ -6816,7 +6816,7 @@ abstract class AppLocalizations {
   /// No description provided for @tutorialDashboardDesc.
   ///
   /// In en, this message translates to:
-  /// **'Open the dashboard from the toolbar to inspect soil profile and atmospheric physics and biochemistry in depth.'**
+  /// **'Open the HUD Dashboard from the top-left menu button (☰) to inspect soil profile physics and biochemistry in depth.'**
   String get tutorialDashboardDesc;
 
   /// No description provided for @tutorialDashboardPoint1.
@@ -6840,25 +6840,25 @@ abstract class AppLocalizations {
   /// No description provided for @tutorialControlsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Control Panel & Interventions'**
+  /// **'Controls & Field Interventions'**
   String get tutorialControlsTitle;
 
   /// No description provided for @tutorialControlsDesc.
   ///
   /// In en, this message translates to:
-  /// **'Adjust soil layers, atmosphere, and weather, and apply field interventions from the toolbar (Controls & Quick actions).'**
+  /// **'Adjust atmosphere and soil layers from the top-right Controls button (⚙), and apply field interventions from the bottom toolbar (Quick actions).'**
   String get tutorialControlsDesc;
 
   /// No description provided for @tutorialControlsPoint1.
   ///
   /// In en, this message translates to:
-  /// **'Adjust weather: photosynthetic solar radiation (PAR), precipitation, air temperature, and CO₂.'**
+  /// **'Adjust weather and soil layers in Controls (⚙): PAR solar radiation, precipitation, air temperature, and CO₂.'**
   String get tutorialControlsPoint1;
 
   /// No description provided for @tutorialControlsPoint2.
   ///
   /// In en, this message translates to:
-  /// **'Interventions: tillage, irrigation, mineral or organic fertilization, cover cropping, organic matter, and drainage live in Quick actions → Actions.'**
+  /// **'Field interventions (tillage, irrigation, fertilization, cover crops, organic matter, and drainage) live in the bottom toolbar (Quick actions).'**
   String get tutorialControlsPoint2;
 
   /// No description provided for @tutorialControlsPoint3.
@@ -6870,13 +6870,13 @@ abstract class AppLocalizations {
   /// No description provided for @tutorialTimelineTitle.
   ///
   /// In en, this message translates to:
-  /// **'Timeline & Simulation Speed'**
+  /// **'Playback, Speed & Timeline'**
   String get tutorialTimelineTitle;
 
   /// No description provided for @tutorialTimelineDesc.
   ///
   /// In en, this message translates to:
-  /// **'Control time progression and observe soil reactions across both diurnal and seasonal cycles.'**
+  /// **'Control playback and simulation speed from the bottom toolbar. The timeline bar appears once history has been simulated or pre-calculated.'**
   String get tutorialTimelineDesc;
 
   /// No description provided for @tutorialTimelinePoint1.
@@ -7410,13 +7410,13 @@ abstract class AppLocalizations {
   /// No description provided for @briefingDefaultStep1.
   ///
   /// In en, this message translates to:
-  /// **'Inspect soil profile state from the left HUD dashboard.'**
+  /// **'Inspect soil profile state from the top-left HUD Dashboard (☰).'**
   String get briefingDefaultStep1;
 
   /// No description provided for @briefingDefaultStep2.
   ///
   /// In en, this message translates to:
-  /// **'Adjust environmental drivers and management in the right control panel.'**
+  /// **'Adjust atmosphere and soil layers in Controls (⚙) and apply interventions from the bottom toolbar.'**
   String get briefingDefaultStep2;
 
   /// No description provided for @briefingDefaultStep3.
@@ -7458,7 +7458,7 @@ abstract class AppLocalizations {
   /// No description provided for @quickGuideCardUiDashboardTitle.
   ///
   /// In en, this message translates to:
-  /// **'HUD Dashboard (Left Sidebar)'**
+  /// **'HUD Dashboard (☰)'**
   String get quickGuideCardUiDashboardTitle;
 
   /// No description provided for @quickGuideCardUiDashboardBody.
@@ -7470,13 +7470,13 @@ abstract class AppLocalizations {
   /// No description provided for @quickGuideCardUiControlsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Control Panel & Interventions (Right Sidebar)'**
+  /// **'Controls (⚙) & Bottom Toolbar'**
   String get quickGuideCardUiControlsTitle;
 
   /// No description provided for @quickGuideCardUiControlsBody.
   ///
   /// In en, this message translates to:
-  /// **'Adjust atmospheric conditions (rain, PAR solar radiation, temperature, CO₂) and management practices like irrigation, N and P fertilization, cover crops, and tillage.'**
+  /// **'Adjust atmospheric conditions (rain, PAR solar radiation, temperature, CO₂) and soil layers in Controls (⚙). Apply field interventions like irrigation, fertilization, cover crops, and tillage from the bottom toolbar.'**
   String get quickGuideCardUiControlsBody;
 
   /// No description provided for @quickGuideCardUiTimelineTitle.
@@ -7692,7 +7692,7 @@ abstract class AppLocalizations {
   /// No description provided for @quickGuideUiDashboardTitle.
   ///
   /// In en, this message translates to:
-  /// **'HUD Dashboard (Left Sidebar)'**
+  /// **'HUD Dashboard (☰)'**
   String get quickGuideUiDashboardTitle;
 
   /// No description provided for @quickGuideUiDashboardBody.
@@ -7704,13 +7704,13 @@ abstract class AppLocalizations {
   /// No description provided for @quickGuideUiControlsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Control Panel & Interventions (Right Sidebar + Quick Actions)'**
+  /// **'Controls (⚙) & Bottom Toolbar'**
   String get quickGuideUiControlsTitle;
 
   /// No description provided for @quickGuideUiControlsBody.
   ///
   /// In en, this message translates to:
-  /// **'Adjust weather conditions (rain, PAR solar radiation, temperature, CO₂) in the right control panel. Apply field interventions—tillage, irrigation, N and P fertilization, cover crops, organic matter, and drainage—from the bottom Quick actions button.'**
+  /// **'Adjust weather conditions (rain, PAR solar radiation, temperature, CO₂) and soil layers in the top-right Controls panel (⚙). Apply field interventions—tillage, irrigation, N and P fertilization, cover crops, organic matter, and drainage—from the bottom toolbar (Quick actions).'**
   String get quickGuideUiControlsBody;
 
   /// No description provided for @quickGuideUiTimelineTitle.

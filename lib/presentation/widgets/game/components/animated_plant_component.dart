@@ -1007,7 +1007,10 @@ class AnimatedPlantComponent extends PositionComponent
         ? (left ? 0.4 : -0.4)
         : (isLowPar ? (left ? -0.3 : 0.3) : 0.0);
     final wobble = math.sin(seed * 1.2 + game.currentTime() * 0.4) * 0.08;
-    final angle = (left ? -math.pi / 4 : math.pi / 4) + angleOffset + wobble;
+    final angle =
+        (left ? (-math.pi + math.pi / 5) : (-math.pi / 5)) +
+        angleOffset +
+        wobble;
     final center =
         stemPoint +
         Vector2(math.cos(angle), math.sin(angle)) * (26.0 * leafScale);

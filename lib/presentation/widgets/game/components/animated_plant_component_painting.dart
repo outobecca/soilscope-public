@@ -132,9 +132,11 @@ extension _PlantVisuals on AnimatedPlantComponent {
     double turgor,
     String? inspectorType,
   ) {
-    // Main Stem Leaves with smooth unfolding
-    final leafProgress = 2.0 + (biomass / 120.0);
-    final leafCount = leafProgress.floor().clamp(2, 14);
+    // Main Stem Leaves with smooth unfolding — always render at least 5
+    // visible arching blades even at seedling stage so the canopy clearly
+    // shows photosynthesis, turgor droop, and nitrogen status.
+    final leafProgress = 5.0 + (biomass / 95.0);
+    final leafCount = leafProgress.floor().clamp(5, 14);
     final lastLeafPartial = (leafProgress - leafProgress.floor()).clamp(
       0.0,
       1.0,
@@ -142,14 +144,16 @@ extension _PlantVisuals on AnimatedPlantComponent {
 
     for (int i = 0; i < leafCount + 1; i++) {
       if (i >= 14) break;
-      final heightFactor = 0.1 + (i / 14.0) * 0.85;
+      final heightFactor = 0.14 + (i / (leafCount + 1.0)) * 0.78;
       final isLeft = i % 2 == 0;
 
       final isLast = i == leafCount;
       final unfoldingScale = isLast ? lastLeafPartial : 1.0;
       if (unfoldingScale < 0.05) continue;
 
-      final leafScale = (1.2 - (i / 14.0) * 0.5) * shootScale * unfoldingScale;
+      final visualLeafScale = math.max(0.55, shootScale);
+      final leafScale =
+          (1.15 - (i / 14.0) * 0.42) * visualLeafScale * unfoldingScale;
       final t = heightFactor;
       final organicX = _cubicBezier(0, cp1X, cp2X, topX, t);
       final organicY = _cubicBezier(0, cp1Y, cp2Y, topY, t);
@@ -306,9 +310,11 @@ extension _PlantVisuals on AnimatedPlantComponent {
 
       centers.add(Offset(currentX, currentY));
 
-    // Allometric scaling: stem is thicker at base and subtly reflects turgor
+    // Allometric scaling: keep the stem readable even on young seedlings
+    // while scaling thicker with biomass and turgor.
     final turgorGirth = 0.82 + 0.18 * turgor;
-    final width = (12.0 * (1.1 - t * 0.75)) * scale * turgorGirth;
+    final baseWidth = math.max(5.5, 13.0 * scale);
+    final width = (baseWidth * (1.1 - t * 0.68)) * turgorGirth;
       widths.add(width);
 
       double dx, dy;
@@ -381,6 +387,23 @@ extension _PlantVisuals on AnimatedPlantComponent {
     // Main stem fill
     canvas.drawPath(fullPath, Paint()..color = color);
 
+    // Botanical stem internode rings (culm nodes) for realistic structure
+    final nodePaint = Paint()
+      ..color = Color.lerp(color, Colors.black, 0.35)!
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    for (final nodeIdx in [4, 9, 14]) {
+      if (nodeIdx < centers.length) {
+        final pt = centers[nodeIdx];
+        final w = widths[nodeIdx] * 1.12;
+        canvas.drawLine(
+          Offset(pt.dx - w, pt.dy),
+          Offset(pt.dx + w, pt.dy),
+          nodePaint,
+        );
+      }
+    }
+
     // Subtle longitudinal vascular bundles (textures)
     final vascularPaint = Paint()
       ..color = Colors.black.withValues(alpha: 0.1)
@@ -419,20 +442,24 @@ extension _PlantVisuals on AnimatedPlantComponent {
     if (plant != null && centers.length >= 2) {
       final time = game.currentTime();
       final transpMmH = plant.actualTranspiration * 3.6e6;
-      final xylemIntensity = (transpMmH * 1.5 + plant.waterUptake * 8.0 + plant.nitrogenUptake * 2.0)
-          .clamp(0.0, 1.0);
+      final xylemIntensity =
+          (0.18 + transpMmH * 1.5 + plant.waterUptake * 8.0 + plant.nitrogenUptake * 2.0)
+              .clamp(0.0, 1.0) *
+          turgor;
       final photoIntensity =
-          ((_solarRadiation / 750.0) * (plant.stomatalConductance / 0.25).clamp(0.1, 1.5) * turgor)
+          ((_solarRadiation / 750.0) *
+                  (plant.stomatalConductance / 0.25).clamp(0.2, 1.5) *
+                  turgor)
               .clamp(0.0, 1.0);
 
       if (xylemIntensity > 0.04) {
         final xylemColor = plant.nitrogenUptake > 0.05
-            ? Color.lerp(const Color(0xFF38BDF8), const Color(0xFFFBBF24), 0.35)!
+            ? Color.lerp(const Color(0xFF38BDF8), const Color(0xFFFBBF24), 0.45)!
             : const Color(0xFF38BDF8);
         final pulsePaint = Paint()
-          ..color = xylemColor.withValues(alpha: (0.25 + 0.65 * xylemIntensity).clamp(0.0, 0.9))
+          ..color = xylemColor.withValues(alpha: (0.45 + 0.5 * xylemIntensity).clamp(0.0, 0.95))
           ..style = PaintingStyle.fill;
-        final speed = 0.18 + xylemIntensity * 0.55;
+        final speed = 0.22 + xylemIntensity * 0.55;
         const pulseCount = 5;
         for (int p = 0; p < pulseCount; p++) {
           final frac = (time * speed + p / pulseCount) % 1.0;
@@ -443,8 +470,8 @@ extension _PlantVisuals on AnimatedPlantComponent {
           final pt = Offset.lerp(centers[i0], centers[i1], localT)!;
           final w = lerpDouble(widths[i0], widths[i1], localT)!;
           canvas.drawCircle(
-            Offset(pt.dx - w * 0.28, pt.dy),
-            (1.6 + 1.4 * xylemIntensity) * scale.clamp(0.5, 1.4),
+            Offset(pt.dx - w * 0.34, pt.dy),
+            (2.2 + 1.4 * xylemIntensity),
             pulsePaint,
           );
         }
@@ -452,9 +479,9 @@ extension _PlantVisuals on AnimatedPlantComponent {
 
       if (photoIntensity > 0.05) {
         final phloemPaint = Paint()
-          ..color = const Color(0xFF86EFAC).withValues(alpha: (0.2 + 0.65 * photoIntensity).clamp(0.0, 0.85))
+          ..color = const Color(0xFF86EFAC).withValues(alpha: (0.4 + 0.55 * photoIntensity).clamp(0.0, 0.95))
           ..style = PaintingStyle.fill;
-        final speed = 0.14 + photoIntensity * 0.45;
+        final speed = 0.16 + photoIntensity * 0.45;
         const pulseCount = 4;
         for (int p = 0; p < pulseCount; p++) {
           // Downward flow: 1.0 -> 0.0
@@ -466,8 +493,8 @@ extension _PlantVisuals on AnimatedPlantComponent {
           final pt = Offset.lerp(centers[i0], centers[i1], localT)!;
           final w = lerpDouble(widths[i0], widths[i1], localT)!;
           canvas.drawCircle(
-            Offset(pt.dx + w * 0.28, pt.dy),
-            (1.5 + 1.3 * photoIntensity) * scale.clamp(0.5, 1.4),
+            Offset(pt.dx + w * 0.34, pt.dy),
+            (2.0 + 1.3 * photoIntensity),
             phloemPaint,
           );
         }
@@ -1459,14 +1486,15 @@ extension _PlantVisuals on AnimatedPlantComponent {
       angleOffset = left ? -0.3 : 0.3;
     }
 
-    final baseAngle = (left ? -math.pi / 4 : math.pi / 4);
+    // Left leaves arch up-left (-145°), right leaves arch up-right (-35°),
+    // and low turgor droops both sides downward toward horizontal.
+    final baseAngle = left ? (-math.pi + math.pi / 5) : (-math.pi / 5);
     final angle =
         baseAngle +
         angleOffset +
-        (left ? -droop : droop) +
+        (left ? -droop : droop) * 1.4 +
         sway * (1.3 + math.sin(seed * 0.7)) +
-        (math.sin(seed * 1.2 + game.currentTime() * 0.4) * 0.08) +
-        (left ? droop : -droop) * 0.5; // Additional leaf drooping
+        (math.sin(seed * 1.2 + game.currentTime() * 0.4) * 0.08);
     canvas.rotate(angle);
 
     // Organic coloring reflecting chlorophyll, vitality and senescence

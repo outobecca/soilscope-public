@@ -3430,7 +3430,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tutorialDashboardTitle => 'HUD Dashboard & Soil Profile';
 
   @override
-  String get tutorialDashboardDesc => 'Open the dashboard from the toolbar to inspect soil profile and atmospheric physics and biochemistry in depth.';
+  String get tutorialDashboardDesc => 'Open the HUD Dashboard from the top-left menu button (☰) to inspect soil profile physics and biochemistry in depth.';
 
   @override
   String get tutorialDashboardPoint1 => 'Monitor layer-by-layer moisture (θ), temperature, pH, redox potential, and electrical conductivity.';
@@ -3442,25 +3442,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tutorialDashboardPoint3 => 'Track MAOM and POM organic carbon pools and microbial biomass dynamics.';
 
   @override
-  String get tutorialControlsTitle => 'Control Panel & Interventions';
+  String get tutorialControlsTitle => 'Controls & Field Interventions';
 
   @override
-  String get tutorialControlsDesc => 'Adjust soil layers, atmosphere, and weather, and apply field interventions from the toolbar (Controls & Quick actions).';
+  String get tutorialControlsDesc => 'Adjust atmosphere and soil layers from the top-right Controls button (⚙), and apply field interventions from the bottom toolbar (Quick actions).';
 
   @override
-  String get tutorialControlsPoint1 => 'Adjust weather: photosynthetic solar radiation (PAR), precipitation, air temperature, and CO₂.';
+  String get tutorialControlsPoint1 => 'Adjust weather and soil layers in Controls (⚙): PAR solar radiation, precipitation, air temperature, and CO₂.';
 
   @override
-  String get tutorialControlsPoint2 => 'Interventions: tillage, irrigation, mineral or organic fertilization, cover cropping, organic matter, and drainage live in Quick actions → Actions.';
+  String get tutorialControlsPoint2 => 'Field interventions (tillage, irrigation, fertilization, cover crops, organic matter, and drainage) live in the bottom toolbar (Quick actions).';
 
   @override
   String get tutorialControlsPoint3 => 'Note: Excessive tillage fractures mycorrhizal hyphal networks and over-fertilizing causes nitrate leaching.';
 
   @override
-  String get tutorialTimelineTitle => 'Timeline & Simulation Speed';
+  String get tutorialTimelineTitle => 'Playback, Speed & Timeline';
 
   @override
-  String get tutorialTimelineDesc => 'Control time progression and observe soil reactions across both diurnal and seasonal cycles.';
+  String get tutorialTimelineDesc => 'Control playback and simulation speed from the bottom toolbar. The timeline bar appears once history has been simulated or pre-calculated.';
 
   @override
   String get tutorialTimelinePoint1 => 'Pause simulation at any moment to thoroughly inspect soil profile state.';
@@ -3727,10 +3727,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get briefingDefaultProblem => 'Balance soil physics and biochemistry to sustain vigorous crop growth.';
 
   @override
-  String get briefingDefaultStep1 => 'Inspect soil profile state from the left HUD dashboard.';
+  String get briefingDefaultStep1 => 'Inspect soil profile state from the top-left HUD Dashboard (☰).';
 
   @override
-  String get briefingDefaultStep2 => 'Adjust environmental drivers and management in the right control panel.';
+  String get briefingDefaultStep2 => 'Adjust atmosphere and soil layers in Controls (⚙) and apply interventions from the bottom toolbar.';
 
   @override
   String get briefingDefaultStep3 => 'Track sustainability metrics and fulfill scenario objectives.';
@@ -3751,16 +3751,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quickGuideClose => 'Close Guide';
 
   @override
-  String get quickGuideCardUiDashboardTitle => 'HUD Dashboard (Left Sidebar)';
+  String get quickGuideCardUiDashboardTitle => 'HUD Dashboard (☰)';
 
   @override
   String get quickGuideCardUiDashboardBody => 'Displays layer-by-layer soil metrics: volumetric water content (θ), temperature, pH, electrical conductivity (EC), and redox potential (Eh). Also includes the Soil Texture Triangle.';
 
   @override
-  String get quickGuideCardUiControlsTitle => 'Control Panel & Interventions (Right Sidebar)';
+  String get quickGuideCardUiControlsTitle => 'Controls (⚙) & Bottom Toolbar';
 
   @override
-  String get quickGuideCardUiControlsBody => 'Adjust atmospheric conditions (rain, PAR solar radiation, temperature, CO₂) and management practices like irrigation, N and P fertilization, cover crops, and tillage.';
+  String get quickGuideCardUiControlsBody => 'Adjust atmospheric conditions (rain, PAR solar radiation, temperature, CO₂) and soil layers in Controls (⚙). Apply field interventions like irrigation, fertilization, cover crops, and tillage from the bottom toolbar.';
 
   @override
   String get quickGuideCardUiTimelineTitle => 'Timeline & Speed Control (Bottom)';
@@ -3868,16 +3868,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get briefingButton => 'BRIEFING';
 
   @override
-  String get quickGuideUiDashboardTitle => 'HUD Dashboard (Left Sidebar)';
+  String get quickGuideUiDashboardTitle => 'HUD Dashboard (☰)';
 
   @override
   String get quickGuideUiDashboardBody => 'Access layer-specific soil metrics: water content (θ), temperature, pH, electrical conductivity (EC), and redox potential (Eh). Also includes the Soil Texture Triangle.';
 
   @override
-  String get quickGuideUiControlsTitle => 'Control Panel & Interventions (Right Sidebar + Quick Actions)';
+  String get quickGuideUiControlsTitle => 'Controls (⚙) & Bottom Toolbar';
 
   @override
-  String get quickGuideUiControlsBody => 'Adjust weather conditions (rain, PAR solar radiation, temperature, CO₂) in the right control panel. Apply field interventions—tillage, irrigation, N and P fertilization, cover crops, organic matter, and drainage—from the bottom Quick actions button.';
+  String get quickGuideUiControlsBody => 'Adjust weather conditions (rain, PAR solar radiation, temperature, CO₂) and soil layers in the top-right Controls panel (⚙). Apply field interventions—tillage, irrigation, N and P fertilization, cover crops, organic matter, and drainage—from the bottom toolbar (Quick actions).';
 
   @override
   String get quickGuideUiTimelineTitle => 'Timeline & Speed Control (Bottom)';
