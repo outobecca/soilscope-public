@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/app_theme.dart';
 import '../../l10n/app_localizations.dart';
 import '../providers/simulation_provider.dart';
 import '../providers/simulation_session_provider.dart';
 import '../providers/ui_state_provider.dart';
 import '../providers/tutorial_provider.dart';
+import 'game/flutter_quick_actions.dart';
 import 'tutorial/spotlight_painter.dart';
 import 'tutorial/quick_guide_dialog.dart';
 
@@ -77,7 +79,9 @@ class _TutorialOverlayWidgetState extends ConsumerState<TutorialOverlayWidget>
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final screenSize = MediaQuery.of(context).size;
-    final isMobile = screenSize.width < 700;
+    final mediaPadding = MediaQuery.paddingOf(context);
+    final isMobile = screenSize.width < AppTheme.mobileBreakpoint;
+    final useCompactTopBar = screenSize.width < 1000;
 
     const cardAlignment = Alignment.center;
 
@@ -95,6 +99,9 @@ class _TutorialOverlayWidgetState extends ConsumerState<TutorialOverlayWidget>
                     target: currentStep.target,
                     animationProgress: _animController.value,
                     isMobile: isMobile,
+                    useCompactTopBar: useCompactTopBar,
+                    topPadding: mediaPadding.top,
+                    bottomPadding: mediaPadding.bottom,
                     spotlightGlowColor: theme.colorScheme.primary,
                   ),
                 );
@@ -531,7 +538,8 @@ class _TutorialOverlayWidgetState extends ConsumerState<TutorialOverlayWidget>
       description = l10n.stepWaterlogging3Desc;
     }
 
-    // Target information mapping
+    // Target information mapping. Dismiss the blocking step overlay before
+    // opening the target chrome so the opened sheet/panel is immediately usable.
     final targetId = step.targetId.toString().toLowerCase();
     String targetLabel =
         '${l10n.tutTargetLabel}: ${step.targetId.toUpperCase()}';
@@ -539,16 +547,38 @@ class _TutorialOverlayWidgetState extends ConsumerState<TutorialOverlayWidget>
     String? actionLabel;
     VoidCallback? onAction;
 
-    if (targetId.contains('control')) {
-      targetLabel = l10n.controlPanel;
+    void dismissStep() {
+      ref.read(activeTutorialStepProvider.notifier).setTutorialStep(null);
+    }
+
+    if (targetId.contains('quickaction')) {
+      targetLabel = '${l10n.quickActions} (⚡)';
+      targetIcon = Icons.bolt_rounded;
+      actionLabel = l10n.tutorialActionOpenQuickActions;
+      onAction = () {
+        dismissStep();
+        FlutterQuickActions.openQuickActionsSheet(
+          context,
+          ref,
+          focusActions: true,
+        );
+      };
+    } else if (targetId.contains('control')) {
+      targetLabel = '${l10n.controls} (⚙)';
       targetIcon = Icons.tune_rounded;
       actionLabel = l10n.tutorialActionOpenControls;
-      onAction = () => ref.read(sidebarStateProvider.notifier).setRight(true);
+      onAction = () {
+        dismissStep();
+        ref.read(sidebarStateProvider.notifier).setRight(true);
+      };
     } else if (targetId.contains('dash') || targetId.contains('hud')) {
-      targetLabel = l10n.tutorialDashboardTitle;
+      targetLabel = '${l10n.dashboard} (☰)';
       targetIcon = Icons.dashboard_rounded;
       actionLabel = l10n.tutorialActionOpenDashboard;
-      onAction = () => ref.read(sidebarStateProvider.notifier).setLeft(true);
+      onAction = () {
+        dismissStep();
+        ref.read(sidebarStateProvider.notifier).setLeft(true);
+      };
     } else if (targetId.contains('root') ||
         targetId.contains('microbe') ||
         targetId.contains('rhizo') ||
@@ -557,8 +587,12 @@ class _TutorialOverlayWidgetState extends ConsumerState<TutorialOverlayWidget>
       targetLabel = '${l10n.nanovisionTitle}: ${step.targetId.toUpperCase()}';
       targetIcon = Icons.biotech_rounded;
       actionLabel = l10n.tutorialActionOpenNanovision;
-      onAction = () =>
+      onAction = () {
+        dismissStep();
+        if (!ref.read(simulationSessionProvider).isMicroscopeEnabled) {
           ref.read(simulationSessionProvider.notifier).toggleMicroscope();
+        }
+      };
     }
 
     return Material(
@@ -694,47 +728,40 @@ class _TutorialOverlayWidgetState extends ConsumerState<TutorialOverlayWidget>
                         icon: const Icon(Icons.menu_book_rounded, size: 18),
                         label: Text(l10n.tutorialQuickGuide),
                       ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (actionLabel != null && onAction != null) ...[
-                            OutlinedButton.icon(
-                              onPressed: onAction,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: theme.colorScheme.primary,
-                                side: BorderSide(
-                                  color: theme.colorScheme.primary.withValues(
-                                    alpha: 0.5,
-                                  ),
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.touch_app_rounded,
-                                size: 18,
-                              ),
-                              label: Text(actionLabel),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          FilledButton.icon(
-                            onPressed: () {
-                              ref
-                                  .read(activeTutorialStepProvider.notifier)
-                                  .setTutorialStep(null);
-                              ref.read(simulationProvider.notifier).start();
-                            },
-                            style: FilledButton.styleFrom(
-                              backgroundColor: theme.colorScheme.primary,
-                              foregroundColor: Colors.black,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 12,
+                      if (actionLabel != null && onAction != null)
+                        OutlinedButton.icon(
+                          onPressed: onAction,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: theme.colorScheme.primary,
+                            side: BorderSide(
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.5,
                               ),
                             ),
-                            icon: const Icon(Icons.play_arrow_rounded),
-                            label: Text(l10n.continueButton),
                           ),
-                        ],
+                          icon: const Icon(
+                            Icons.touch_app_rounded,
+                            size: 18,
+                          ),
+                          label: Text(actionLabel),
+                        ),
+                      FilledButton.icon(
+                        onPressed: () {
+                          ref
+                              .read(activeTutorialStepProvider.notifier)
+                              .setTutorialStep(null);
+                          ref.read(simulationProvider.notifier).start();
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: theme.colorScheme.primary,
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 12,
+                          ),
+                        ),
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: Text(l10n.continueButton),
                       ),
                     ],
                   ),

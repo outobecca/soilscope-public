@@ -174,9 +174,9 @@
     },
     {
       "triggerTime": 70.0,
-      "targetId": "controls",
+      "targetId": "quickActions",
       "title": "Avaa ojitusta ja aktivoi haihduntaa",
-      "description": "Hallitse vesitilannetta: vähennä sadetusta, lisää salaojitusta/kuivatusta ja varmista kasvilajit jotka sietävät tulvimista tai muodostavat aerenkyymisolukkoa ilman kuljettamiseksi juuriin."
+      "description": "Avaa alapalkin Pikatoiminnot (⚡) ja valitse Salaojita maa poistaaksesi ylimääräisen veden. Voit lisäksi vähentää sadetta Ohjaimet (⚙) → Ilmakehä -näkymästä tai kytkeä sateen pois Lisää toimintoja (•••) → Ympäristö -valikosta."
     }
   ]
 }
