@@ -53,7 +53,7 @@ void main() {
       expect(wetResult.surfaceAlbedo, closeTo(0.1, 0.01));
     });
 
-    test('solve updates surface albedo based on LAI', () {
+    test('canopy shading cools soil surface under daytime radiation', () {
       final profile = SoilProfile(
         id: 'test',
         name: 'Test',
@@ -63,7 +63,7 @@ void main() {
             depth: 0.0,
             thickness: 0.1,
             porosity: 0.5,
-            waterContent: 0.0,
+            waterContent: 0.2,
             temperature: 293.15,
           ),
         ],
@@ -71,7 +71,7 @@ void main() {
         slope: 0.0,
       );
 
-      final noPlantResult = EnergySolver.solve(profile, 3600.0, 0.0);
+      final noPlantResult = EnergySolver.solve(profile, 3600.0, 43200.0);
 
       final plant = Plant(
         id: 'p1',
@@ -88,14 +88,20 @@ void main() {
       final plantResult = EnergySolver.solve(
         profile,
         3600.0,
-        0.0,
+        43200.0,
         plants: [plant],
       );
 
-      // Canopy coverage (higher LAI) should decrease albedo (darker surface)
-      expect(plantResult.surfaceAlbedo, lessThan(noPlantResult.surfaceAlbedo));
-      // Base albedo with LAI 3.0: 0.2 * (1 - 0.3 * (3/6)) = 0.2 * (1 - 0.15) = 0.17
-      expect(plantResult.surfaceAlbedo, closeTo(0.17, 0.01));
+      // Beer-Lambert canopy shading reduces shortwave reaching the soil surface,
+      // keeping shaded soil cooler at midday while bare-soil albedo stays unchanged.
+      expect(
+        plantResult.layers.first.temperature,
+        lessThan(noPlantResult.layers.first.temperature),
+      );
+      expect(
+        plantResult.surfaceAlbedo,
+        closeTo(noPlantResult.surfaceAlbedo, 1e-6),
+      );
     });
 
     test('solve updates layer thermal properties based on water content', () {

@@ -146,17 +146,15 @@ class ChemistrySolver {
     String dominantTEA;
     double fe2Plus = 0.0; // Ferrous iron concentration
 
-    if (layer.oxygenContent > 0.5) {
-      // AEROBIC: O2 is the terminal electron acceptor
-      // pe = pe°(O2) - (1/n) * log([red]/[ox]) -> pe = peO2 + 0.25 * log10([O2])
+    if (layer.oxygenContent > 1.5) {
+      // AEROBIC: O2 is the terminal electron acceptor (empirical soil Eh ~350-600 mV)
       dominantTEA = 'O2';
-      pe = peO2 + 0.25 * math.log(o2Fraction) / math.ln10;
+      pe = peO2 + 1.5 * math.log(o2Fraction) / math.ln10;
     } else if (layer.nitrateContent > 1.0) {
-      // SUBOXIC: NO3- reduction (denitrification)
-      // pe = pe°(NO3) + 0.2 * log10([NO3-])
+      // SUBOXIC: NO3- reduction (denitrification, Eh ~200-300 mV)
       dominantTEA = 'NO3-';
       final double no3Fraction = (layer.nitrateContent / 50.0).clamp(1e-6, 1.0);
-      pe = peNO3 + 0.2 * math.log(no3Fraction) / math.ln10;
+      pe = peNO3 + 0.4 * math.log(no3Fraction) / math.ln10;
     } else {
       // ANAEROBIC: O2 and NO3 depleted, sequential TEA reduction
       final double afp = (layer.porosity - layer.waterContent).clamp(0.0, 1.0);
@@ -165,7 +163,7 @@ class ChemistrySolver {
       if (waterloggingFactor < 0.5) {
         // Moderate anaerobic: Mn reduction
         dominantTEA = 'MnO2';
-        pe = peMnO2 - 3.0 * waterloggingFactor;
+        pe = peMnO2 - 2.0 * waterloggingFactor;
       } else if (waterloggingFactor < 0.8) {
         // Strong anaerobic: Fe(III) reduction
         dominantTEA = 'Fe(III)';
@@ -186,11 +184,10 @@ class ChemistrySolver {
       }
     }
 
-    // Convert pe to Eh (mV)
-    // Eh = pe × 59.16 mV at 25°C
+    // Convert pe at pH 7 to Eh (mV) with Nernst pH correction (-59.16 mV per pH unit)
     final double tempFactor = layer.temperature / 298.15;
-    double eh = pe * 59.16 * tempFactor;
-    eh = eh.clamp(-300.0, 850.0);
+    double eh = (pe - (layer.ph - 7.0)) * 59.16 * tempFactor;
+    eh = eh.clamp(-300.0, 750.0);
 
     return (eh: eh, pe: pe, dominantTEA: dominantTEA, fe2Plus: fe2Plus);
   }
@@ -230,11 +227,13 @@ class ChemistrySolver {
       feReleasedP = fe2Plus * 0.1 * 31.0; // mg/kg P
     }
 
-    // Effective Langmuir parameters
+    // Effective Langmuir parameters converted to bulk-soil basis via soil-to-water ratio (kg/L)
+    final double theta = layer.waterContent.clamp(0.05, 1.0);
+    final double soilToWater = layer.bulkDensity / (1000.0 * theta);
     final double qMaxP = ModelConfig.of(
       'chemistry.qMaxP',
     ); // mg/kg maximum capacity
-    final double kLP = 0.15 * phFactor * redoxReleaseFactor;
+    final double kLP = 0.03 * phFactor * redoxReleaseFactor * soilToWater;
     final double kSorptionP = 1.2e-5 * q10;
 
     final double totalP = layer.phosphateContent + layer.sorbedPhosphate;
@@ -284,13 +283,17 @@ class ChemistrySolver {
 
     final double totalK = layer.potassiumContent + layer.exchangeablePotassium;
 
-    // Solution divalent molarity (mol/L)
+    // Convert bulk mg/kg pools into pore-water molarity (mol/L) via rho / (1000 * theta)
+    final double theta = layer.waterContent.clamp(0.05, 1.0);
+    final double soilToWater = layer.bulkDensity / (1000.0 * theta);
     final double solDivalentMolar =
-        (layer.solutionCalcium / caMass + layer.solutionMagnesium / mgMass) /
+        ((layer.solutionCalcium / caMass + layer.solutionMagnesium / mgMass) *
+            soilToWater) /
         1000.0;
     final double denominator = math.sqrt(math.max(1e-6, solDivalentMolar));
 
-    final double kSolMolar = (layer.potassiumContent / kMass) / 1000.0;
+    final double kSolMolar =
+        ((layer.potassiumContent / kMass) * soilToWater) / 1000.0;
 
     // Target Potassium saturation on CEC (%)
     double targetKExPercentage = (kGK * kSolMolar / denominator).clamp(
@@ -389,18 +392,15 @@ class ChemistrySolver {
 
     double totalMeqL = 0;
 
-    // Anions
-    totalMeqL += (layer.nitrateContent * rho) / (62.0 * theta * 1000.0); // NO3-
-    totalMeqL += (pSol * rho) / (97.0 * theta * 1000.0); // H2PO4-
+    // Anions (NO3- as N: 14.007 g/eq, H2PO4- as P: 30.974 g/eq)
+    totalMeqL += (layer.nitrateContent * rho) / (14.007 * theta * 1000.0);
+    totalMeqL += (pSol * rho) / (30.974 * theta * 1000.0);
 
-    // Cations
-    totalMeqL +=
-        (layer.ammoniumContent * rho) / (18.0 * theta * 1000.0); // NH4+
-    totalMeqL += (kSol * rho) / (39.1 * theta * 1000.0); // K+
-    totalMeqL +=
-        (layer.solutionCalcium * rho) / (20.05 * theta * 1000.0); // Ca2+
-    totalMeqL +=
-        (layer.solutionMagnesium * rho) / (12.15 * theta * 1000.0); // Mg2+
+    // Cations (NH4+ as N: 14.007 g/eq, K+: 39.1, Ca2+: 20.04, Mg2+: 12.15)
+    totalMeqL += (layer.ammoniumContent * rho) / (14.007 * theta * 1000.0);
+    totalMeqL += (kSol * rho) / (39.1 * theta * 1000.0);
+    totalMeqL += (layer.solutionCalcium * rho) / (20.04 * theta * 1000.0);
+    totalMeqL += (layer.solutionMagnesium * rho) / (12.15 * theta * 1000.0);
 
     // Add contribution from other trace elements (average eq weight ~35)
     for (final val in layer.traceElements.values) {
@@ -410,6 +410,7 @@ class ChemistrySolver {
     // Base salinity factor related to clay content (intrinsic salts)
     final salinityBase = layer.clayFraction * 1.5;
 
-    return (totalMeqL * 0.1) + (salinityBase * 0.05);
+    // 0.05 * (anions + cations) == 0.1 * cations
+    return (totalMeqL * 0.05) + (salinityBase * 0.05);
   }
 }

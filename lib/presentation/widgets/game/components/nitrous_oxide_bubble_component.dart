@@ -31,8 +31,9 @@ class NitrousOxideBubbleComponent extends Component
     double maxDenitFlux = 0.0;
     for (final layer in state.profile.layers) {
       if (layer.nitrousOxideContent > maxN2o) maxN2o = layer.nitrousOxideContent;
-      final flux = layer.denitrificationRate * layer.nitrateContent;
-      if (flux > maxDenitFlux) maxDenitFlux = flux;
+      if (layer.denitrificationRate > maxDenitFlux) {
+        maxDenitFlux = layer.denitrificationRate;
+      }
     }
     final double emissionSignal = math.max(
       (maxN2o / 1e-4).clamp(0.0, 1.0),

@@ -251,6 +251,7 @@ class SimulationEngine {
     updatedProfile = updatedProfile.copyWith(layers: layersWithFlux);
 
     // 2. Energy balance (Stefan-Boltzmann with combined canopy shading)
+    // Pass nullable override so EnergySolver evaluates the diurnal curve on each sub-step.
     updatedProfile = EnergySolver.solve(
       updatedProfile,
       dt,
@@ -258,7 +259,7 @@ class SimulationEngine {
       airTemperature: effectiveAirTemp,
       latentHeat: hydroResult.latentHeat,
       plants: state.plants,
-      solarRadiation: state.solarRadiation,
+      solarRadiation: state.solarRadiationOverride,
     );
 
     // 3. Soil Atmosphere (O2/CO2 Diffusion & Combined Root Respiration)

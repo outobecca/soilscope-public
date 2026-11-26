@@ -136,12 +136,17 @@ class MicrobialEnzymesSolver {
     );
     final double fRedox = _redoxResponse(layer.redoxPotential);
 
+    // Convert POM / labile C from [kg C/m³] to [mg C/kg soil] for Michaelis-Menten kinetics.
+    final double rho = math.max(1.0, layer.bulkDensity);
+    final double pomMgKg = (layer.particulateOrganicMatter * 1e6) / rho;
+    final double labileCMgKg = (layer.labileCarbon * 1e6) / rho;
+
     // --- RHIZOSPHERE PRIMING EFFECT ---
     // Labile C (exudates) stimulates enzyme production
     final double vMaxPriming = ModelConfig.of('microbialEnzymes.vMaxPriming');
     final double kmPriming = ModelConfig.of('microbialEnzymes.kmPriming');
     final double basePrimingFactor =
-        vMaxPriming * layer.labileCarbon / (kmPriming + layer.labileCarbon);
+        vMaxPriming * labileCMgKg / (kmPriming + labileCMgKg);
 
     // Hotspot-driven priming (additional boost from biological "hubs")
     // This represents the concentrated enzymatic activity at root-microbe interfaces
@@ -156,7 +161,7 @@ class MicrobialEnzymesSolver {
       5.0,
     );
 
-    // Enzyme pool scales with microbial biomass and is boosted by priming
+    // Enzyme pool scales with microbial biomass [mg C/kg] and is boosted by priming
     final double enzymePool =
         (layer.microbialBiomass / 100.0) * (1.0 + totalPrimingFactor);
 
@@ -178,7 +183,8 @@ class MicrobialEnzymesSolver {
     );
 
     // ============ PHOSPHATASE ============
-    final double organicP = layer.particulateOrganicMatter * 0.001;
+    // Organic P pool in mg P/kg (~1:200 P:C ratio in POM)
+    final double organicP = pomMgKg * 0.005;
     final phosphataseResult = _calculatePhosphataseActivity(
       organicP,
       layer.ph,
@@ -190,7 +196,7 @@ class MicrobialEnzymesSolver {
 
     // ============ CELLULASE / β-GLUCOSIDASE ============
     final cellulaseResult = _calculateCellulaseActivity(
-      layer.particulateOrganicMatter,
+      pomMgKg,
       layer.ph,
       fTemp,
       fMoisture,
@@ -213,13 +219,11 @@ class MicrobialEnzymesSolver {
     final double dtSeconds = dtHours * 3600.0;
     final double deathRate = SimulationConstants.microbialDeathRate;
 
-    // Death scales with temperature and biomass
-    final double microbialDeath =
+    // Death scales with temperature and biomass [mg C/kg] and returns N [mg N/kg] to organic N
+    final double microbialDeathC =
         layer.microbialBiomass * deathRate * fTemp * dtSeconds;
-
-    // MAOM Stabilization (necromass capture by minerals)
-    // Task 3/6: Moved to AggregationSolver to act as Single Source of Truth for Stable Carbon.
-    // Enzymes solver now only handles the generation of POM (necromass detritus).
+    final double microbialDeathN =
+        layer.microbialNitrogen * deathRate * fTemp * dtSeconds;
 
     // ============ UPDATE POOLS ============
     // NH4+ gains from urease and protease
@@ -229,50 +233,62 @@ class MicrobialEnzymesSolver {
     // PO4 gains from phosphatase
     final double po4Gain = phosphataseResult.po4Produced;
 
-    // Organic N losses
+    // Organic N net change (losses to mineralization, returns from microbial turnover)
     final double orgNLoss =
         ureaseResult.substrateConsumed + proteaseResult.substrateConsumed;
 
-    // POM losses from cellulase (C mineralization)
-    final double pomLoss = cellulaseResult.substrateConsumed;
+    // POM C losses from cellulase [mg C/kg]
+    final double pomLossMgKg = cellulaseResult.substrateConsumed;
 
-    // Microbial biomass gains from C assimilation (CUE ~ 0.35)
-    // and losses from death
+    // Microbial biomass gains from C assimilation (CUE ~ 0.35) in [mg C/kg]
     final double cueEnzyme = ModelConfig.of('microbialEnzymes.cueEnzyme');
-    final double biomassGain =
-        cellulaseResult.substrateConsumed * cueEnzyme * 0.1;
+    final double biomassGain = pomLossMgKg * cueEnzyme;
 
     final double newMicrobialBiomass =
-        (layer.microbialBiomass + biomassGain - microbialDeath).clamp(
+        (layer.microbialBiomass + biomassGain - microbialDeathC).clamp(
           ModelConfig.of('microbialBiomassMin'),
           ModelConfig.of('microbialBiomassMax'),
         );
+    final double newMicrobialN = (layer.microbialNitrogen - microbialDeathN)
+        .clamp(0.0, ModelConfig.of('microbialNitrogenMax'));
 
-    // Carbon pool sync (POM vs Labile)
-    // All death now goes to POM; AggregationSolver will later "promote" some of this to MAOM.
-    final double newPom =
-        (layer.particulateOrganicMatter - pomLoss + microbialDeath).clamp(
-          0.0,
-          ModelConfig.of('particulateOrganicMatterMax'),
-        );
+    // Route respired C (1 - CUE) into soil-air CO2 and deduct matching O2 [mol/m³ air]
+    final double respiredCMgKg = pomLossMgKg * (1.0 - cueEnzyme);
+    final double epsGas = (layer.porosity - layer.waterContent).clamp(
+      0.01,
+      1.0,
+    );
+    // mg C/kg * rho * 1e-3 = g C/m³ bulk; / 12.011 = mol CO2/m³ bulk; / epsGas = mol/m³ air
+    final double co2MolAir = ((respiredCMgKg * rho * 1e-3) / 12.011) / epsGas;
+    final double o2ConsumedAir = co2MolAir * fRedox;
+
+    // Carbon pool sync (convert net POM delta back to kg C/m³)
+    final double pomDeltaKgM3 = (microbialDeathC - pomLossMgKg) * rho * 1e-6;
+    final double newPom = (layer.particulateOrganicMatter + pomDeltaKgM3).clamp(
+      0.0,
+      ModelConfig.of('particulateOrganicMatterMax'),
+    );
+    final double newNh4 = (layer.ammoniumContent + nh4Gain).clamp(
+      0.0,
+      ModelConfig.of('ammoniumMax'),
+    );
 
     return layer.copyWith(
-      ammoniumContent: (layer.ammoniumContent + nh4Gain).clamp(
-        0.0,
-        ModelConfig.of('ammoniumMax'),
-      ),
+      ammoniumContent: newNh4,
+      nitrogenContent: newNh4 + layer.nitrateContent,
       phosphateContent: (layer.phosphateContent + po4Gain).clamp(
         0.0,
         ModelConfig.of('phosphateMax'),
       ),
-      organicNitrogen: (layer.organicNitrogen - orgNLoss).clamp(
-        0.0,
-        ModelConfig.of('organicNitrogenMax'),
-      ),
+      organicNitrogen: (layer.organicNitrogen - orgNLoss + microbialDeathN)
+          .clamp(0.0, ModelConfig.of('organicNitrogenMax')),
+      microbialNitrogen: newMicrobialN,
       particulateOrganicMatter: newPom,
       labileCarbon: newPom, // Maintain sync between POM and Labile C
       organicCarbon: newPom + layer.mineralAssociatedOrganicMatter,
       microbialBiomass: newMicrobialBiomass,
+      co2Content: (layer.co2Content + co2MolAir).clamp(0.0, 5.0),
+      oxygenContent: (layer.oxygenContent - o2ConsumedAir).clamp(0.0, 10.0),
     );
   }
 

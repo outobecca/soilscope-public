@@ -104,20 +104,22 @@ class BiophysicsUtils {
   ///
   /// Units: if α is given in [1/m] (as in this codebase), this returns ψ in [m].
   ///
-  /// Accounts for hysteresis based on current vs previous water content.
+  /// Accounts for hysteresis when [previousTheta] is supplied and positive.
   static double thetaToPsi(
     double theta,
     double thetaR,
     double thetaS,
     double alpha,
     double n, {
-    double previousTheta = 0.0,
+    double? previousTheta,
   }) {
     if (theta >= thetaS) return 0.0;
     if (theta <= thetaR) return -1000.0;
 
     double effectiveAlpha = alpha;
-    if (theta > previousTheta + 1e-5) {
+    if (previousTheta != null &&
+        previousTheta > 0.0 &&
+        theta > previousTheta + 1e-5) {
       effectiveAlpha = alpha * 2.0; // Wetting curve proxy
     }
 
@@ -152,16 +154,13 @@ class BiophysicsUtils {
     double silt,
     double clay,
   ) {
-    // Convert to percentages
-    final s = sand * 100;
-    final si = silt * 100;
-    final c = clay * 100;
+    final total = sand + silt + clay;
+    if (total <= 0) return SoilTexture.loam;
 
-    if (s + si + c < 99 || s + si + c > 101) {
-      // Normalize if slightly off
-      final total = s + si + c;
-      if (total == 0) return SoilTexture.loam;
-    }
+    // Normalize fractions to percentages summing to 100%.
+    final s = (sand / total) * 100.0;
+    final si = (silt / total) * 100.0;
+    final c = (clay / total) * 100.0;
 
     if (c >= 40) {
       if (s > 45) return SoilTexture.sandyClay;

@@ -3,10 +3,8 @@ import 'dart:math' as math;
 import '../models/soil_layer.dart';
 import '../models/soil_profile.dart';
 import '../models/plant.dart';
-import 'nutrient_buffer.dart';
 import 'plant/root_architecture_solver.dart';
 import '../models/hydrology_result.dart';
-import 'plant_solver.dart';
 import '../../core/biophysics_utils.dart';
 import '../../core/simulation_constants.dart';
 import '../../core/model_config.dart';
@@ -35,19 +33,22 @@ class HydrologySolver {
       );
     }
 
-    // 1. Calculate Adaptive Sub-steps
+    // 1. Calculate Adaptive Sub-steps (diffusivity-based CFL stability)
     double minThickness = profile.layers.fold(
       1.0,
       (min, l) => math.min(min, l.thickness),
     );
-    double maxKsat = profile.layers.fold(
-      1e-9,
-      (max, l) => math.max(max, l.kSat),
-    );
+    double maxDiffusivity = profile.layers.fold(1e-9, (max, l) {
+      final deltaTheta = (l.porosity - l.thetaR).clamp(0.05, 1.0);
+      final alpha = math.max(0.1, l.vgAlpha);
+      // Characteristic Richards diffusivity D ~ Ksat / (alpha * deltaTheta)
+      final estD = math.max(l.kSat, l.kSat / (alpha * deltaTheta));
+      return math.max(max, estD);
+    });
 
-    // Stability criteria for explicit diffusion: dt < 0.5 * dx^2 / K
+    // Stability criteria for explicit diffusion: dt < 0.25 * dx^2 / D
     final double safeDt =
-        0.25 * (minThickness * minThickness) / (maxKsat + 1e-10);
+        0.25 * (minThickness * minThickness) / (maxDiffusivity + 1e-10);
     // Never round a genuinely stiff step up to a larger, unstable one.
     double subStep = math.min(safeDt, 30.0);
     if (precipitation > 1e-4) {
@@ -86,22 +87,12 @@ class HydrologySolver {
     final double actualEvap =
         potentialEvap * math.pow(surfaceRelativeSaturation, 2.0);
 
-    // Aggregate sinks from all plants
+    // Aggregate root water sinks from all plants
     final List<double> aggregatedSinks = List.filled(
       currentProfile.layers.length,
       0.0,
     );
     for (final plant in plants) {
-      final buffer = NutrientBuffer(currentProfile.layers.length);
-      PlantSolver.accumulateSinks(
-        plant,
-        currentProfile,
-        buffer,
-        airTemperature: airTemperature,
-      );
-      // However, we need to add water tracking to NutrientBuffer,
-      // or we can just calculate water sink directly here like PlantSolver does,
-      // since water uptake velocity is `weight * actualTrans`.
       final (layerWeights, totalRootWeight) =
           RootArchitectureSolver.calculateLayerWeights(plant, currentProfile);
       final actualTrans = plant.actualTranspiration;
@@ -116,8 +107,8 @@ class HydrologySolver {
     }
 
     for (int s = 0; s < steps; s++) {
-      double stepPrecip = (precipitation * dt / steps) / actualDt;
-      double stepEvap = (actualEvap * dt / steps) / actualDt;
+      final double stepPrecip = precipitation;
+      final double stepEvap = actualEvap;
 
       final topLayer = currentProfile.layers.first;
       final dzTop = topLayer.thickness / 2.0;
@@ -127,6 +118,7 @@ class HydrologySolver {
         topLayer.porosity,
         topLayer.vgAlpha,
         topLayer.vgN,
+        previousTheta: topLayer.previousWaterContent,
       );
       double infiltrationCapacity = topLayer.kSat * (1.0 - psiTop / dzTop);
 
@@ -145,15 +137,20 @@ class HydrologySolver {
 
       currentProfile = result.profile;
 
-      if (bypassInfiltration > 0) {
-        currentProfile = _applyBypass(
-          currentProfile,
-          bypassInfiltration * actualDt,
-        );
-      }
-
       for (int i = 0; i < totalFluxes.length; i++) {
         totalFluxes[i] += result.averageFluxes[i];
+      }
+
+      if (bypassInfiltration > 0) {
+        final bypass = _applyBypass(
+          currentProfile,
+          bypassInfiltration * actualDt,
+          actualDt,
+        );
+        currentProfile = bypass.profile;
+        for (int i = 0; i < totalFluxes.length; i++) {
+          totalFluxes[i] += bypass.addedFluxes[i];
+        }
       }
     }
 
@@ -165,10 +162,19 @@ class HydrologySolver {
     );
   }
 
-  static SoilProfile _applyBypass(SoilProfile profile, double waterVolume) {
-    if (waterVolume <= 0) return profile;
+  static ({SoilProfile profile, List<double> addedFluxes}) _applyBypass(
+    SoilProfile profile,
+    double waterVolume,
+    double dt,
+  ) {
+    final n = profile.layers.length;
+    final addedFluxes = List<double>.filled(n + 1, 0.0);
+    if (waterVolume <= 0 || dt <= 0) {
+      return (profile: profile, addedFluxes: addedFluxes);
+    }
 
     final updatedLayers = List<SoilLayer>.from(profile.layers);
+    final acceptedByLayer = List<double>.filled(n, 0.0);
 
     // Calculate total macro-porosity capacity across the profile
     double totalMacroCapacity = 0.0;
@@ -177,16 +183,20 @@ class HydrologySolver {
     }
 
     if (totalMacroCapacity > 1e-9) {
-      for (int i = 0; i < updatedLayers.length; i++) {
+      for (int i = 0; i < n; i++) {
         final layer = updatedLayers[i];
         final fraction =
             (layer.effectiveMacroPorosity * layer.thickness) /
             totalMacroCapacity;
-        final layerWater = waterVolume * fraction;
+        final desired = waterVolume * fraction;
+        final capacity =
+            math.max(0.0, layer.porosity - layer.waterContent) *
+            layer.thickness;
+        final accepted = math.min(desired, capacity);
+        acceptedByLayer[i] = accepted;
 
-        final deltaTheta = layerWater / layer.thickness;
         updatedLayers[i] = layer.copyWith(
-          waterContent: (layer.waterContent + deltaTheta).clamp(
+          waterContent: (layer.waterContent + accepted / layer.thickness).clamp(
             layer.thetaR,
             layer.porosity,
           ),
@@ -195,12 +205,14 @@ class HydrologySolver {
     } else {
       // Fallback if no macro-porosity exists: saturate from top down
       double remainingWater = waterVolume;
-      for (int i = 0; i < updatedLayers.length; i++) {
+      for (int i = 0; i < n; i++) {
         if (remainingWater <= 0) break;
         final layer = updatedLayers[i];
         final capacity =
-            (layer.porosity - layer.waterContent) * layer.thickness;
+            math.max(0.0, layer.porosity - layer.waterContent) *
+            layer.thickness;
         final accepted = math.min(remainingWater, capacity);
+        acceptedByLayer[i] = accepted;
 
         updatedLayers[i] = layer.copyWith(
           waterContent: (layer.waterContent + accepted / layer.thickness).clamp(
@@ -211,7 +223,18 @@ class HydrologySolver {
         remainingWater -= accepted;
       }
     }
-    return profile.copyWith(layers: updatedLayers);
+
+    // Reconstruct cumulative downward bypass flux through each interface [m/s]
+    double cumulativeBelow = 0.0;
+    for (int i = n - 1; i >= 0; i--) {
+      cumulativeBelow += acceptedByLayer[i];
+      addedFluxes[i] = cumulativeBelow / dt;
+    }
+
+    return (
+      profile: profile.copyWith(layers: updatedLayers),
+      addedFluxes: addedFluxes,
+    );
   }
 
   static HydrologyResult _solveStepWithFluxes(
@@ -257,7 +280,8 @@ class HydrologySolver {
       final l1 = profile.layers[i];
       final l2 = profile.layers[i + 1];
       final kInterface = (2 * ks[i] * ks[i + 1]) / (ks[i] + ks[i + 1] + 1e-20);
-      final dz = l2.depth - l1.depth;
+      // Center-to-center vertical distance between adjacent horizons.
+      final dz = (l1.thickness + l2.thickness) / 2.0;
       final dPsi = psis[i + 1] - psis[i];
       fluxes[i + 1] = kInterface * (1.0 - dPsi / dz);
     }

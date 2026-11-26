@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import '../models/soil_layer.dart';
 import '../../core/biophysics_utils.dart';
 import '../../core/model_config.dart';
+import 'chemistry_solver.dart';
 
 class NitrogenCycleModel {
   /// Optimal C/N ratio for soil microbes
@@ -11,7 +12,7 @@ class NitrogenCycleModel {
   /// Carbon Use Efficiency (CUE) - fraction of assimilated C that goes to biomass
   static double get cue => ModelConfig.of('nitrogenCycle.cue');
 
-  /// Runs one time step of the nitrogen cycle using Euler integration.
+  /// Runs one time step of the nitrogen cycle.
   /// Based on Schimel & Bennett (2004) and DNDC anaerobic rules.
   static SoilLayer tick(double dt, SoilLayer layer) {
     // Current Pools (mg/kg)
@@ -19,6 +20,10 @@ class NitrogenCycleModel {
     double micN = layer.microbialNitrogen;
     double nh4 = layer.ammoniumContent;
     double no3 = layer.nitrateContent;
+
+    // Convert labile carbon [kg C/m³] to [mg C/kg soil] for stoichiometric matching.
+    final double rho = math.max(1.0, layer.bulkDensity);
+    final double labileCMgKg = (layer.labileCarbon * 1e6) / rho;
 
     // Environmental Factors
     final double fTemp = BiophysicsUtils.q10Factor(layer.temperature);
@@ -33,19 +38,18 @@ class NitrogenCycleModel {
 
     // --- A. DEPOLYMERIZATION & MINERALIZATION ---
     // Handled exclusively by MicrobialEnzymesSolver to prevent double-counting.
-    // Organic N mineralisation is driven by cellulase/protease/urease enzyme
-    // kinetics (Schimel & Weintraub 2003, Soil Biol. Biochem. 35:549-563),
-    // which provide mechanistically richer substrate-limitation than the
-    // simple first-order decay used in early DNDC-style N cycle models.
 
     // --- B. IMMOBILIZATION (C/N above the configured threshold) ---
     double nImmobilized = 0.0;
     double nh4Imm = 0.0;
     double no3Imm = 0.0;
     if (layer.cnRatio > ModelConfig.of('immobilizationCnThreshold')) {
-      // Microbes scavenge mineral N when carbon is abundant but N is poor
+      // Microbes scavenge mineral N when labile carbon is abundant but N is scarce
       final double kImm = ModelConfig.of('nitrogenCycle.kImm');
-      final double targetN = (layer.labileCarbon / 8.0).clamp(0.0, 500.0);
+      final double targetN = ((labileCMgKg * cue) / microbialTargetCN).clamp(
+        0.0,
+        500.0,
+      );
       if (micN < targetN) {
         nImmobilized = (kImm * (targetN - micN) * fTemp * dt).clamp(
           0.0,
@@ -63,50 +67,57 @@ class NitrogenCycleModel {
     final double kNit = ModelConfig.of('nitrogenCycle.kNit');
     final double fPhNit = math.exp(-0.5 * math.pow(layer.ph - 7.5, 2.0));
     // Nitrification is strictly aerobic: suppressed by low O2 AND low Redox
-    final double fRedoxNit = (layer.redoxPotential > 500)
+    final double ehAerobic = ChemistrySolver.ehAerobic;
+    final double fRedoxNit = (layer.redoxPotential >= ehAerobic)
         ? 1.0
-        : (layer.redoxPotential / 500.0).clamp(0.0, 1.0);
-    final double nitRate = kNit * fTemp * fPhNit * fO2 * fRedoxNit;
-    final double nNitrified = nh4 * nitRate * dt;
+        : ((layer.redoxPotential - 100.0) / math.max(1.0, ehAerobic - 100.0))
+              .clamp(0.0, 1.0);
+    final double nitRateCoeff = kNit * fTemp * fPhNit * fO2 * fRedoxNit;
+    final double nh4Available = math.max(0.0, nh4 - nh4Imm);
+    final double nNitrified =
+        nh4Available * (1.0 - math.exp(-nitRateCoeff * dt));
+    final double nitFlux = dt > 0 ? nNitrified / dt : 0.0; // mg N / kg / s
 
-    // --- D. DENITRIFICATION (NO3 -> Gas Loss) ---
-    // Triggered by low Redox/Hypoxia (DNDC logic)
-    // Denitrification is a form of anaerobic respiration where NO3- is the TEA.
+    // --- D. DENITRIFICATION (NO3 -> N2O / N2) ---
+    // Triggered by low Redox/Hypoxia (DNDC logic, critical Eh ~250 mV)
     final double kDenit = ModelConfig.of('nitrogenCycle.kDenit');
-    // Critical Eh threshold for denitrification approx 200-300 mV
-    double fEhDenit = layer.redoxPotential < 250
+    final double ehNitrate = ChemistrySolver.ehNitrate;
+    final double fEhDenit = layer.redoxPotential < ehNitrate
         ? 1.0
-        : math.exp(-0.01 * (layer.redoxPotential - 250));
+        : math.exp(-0.015 * (layer.redoxPotential - ehNitrate));
 
-    // Coupling to Carbon (Anaerobic Respiration)
-    // Denitrification requires labile carbon as an electron donor
-    final double fCDenit = (layer.labileCarbon / (50.0 + layer.labileCarbon))
-        .clamp(0.1, 1.0);
+    // Coupling to labile carbon [mg C/kg] as electron donor
+    final double fCDenit = (labileCMgKg / (50.0 + labileCMgKg)).clamp(0.1, 1.0);
 
-    final double denitRate =
-        kDenit * fTemp * fWaterAnaerobic * fEhDenit * fCDenit;
-    final double nDenitrified = no3 * denitRate * dt;
+    // Denitrification activates when suboxic (either low Eh or low AFP)
+    final double fSuboxic = math.max(
+      fWaterAnaerobic,
+      (1.0 - fO2 * 1.5).clamp(0.0, 1.0),
+    );
+    final double denitRateCoeff = kDenit * fTemp * fSuboxic * fEhDenit * fCDenit;
+    final double no3Available = math.max(0.0, no3 - no3Imm + nNitrified);
+    final double nDenitrified =
+        no3Available * (1.0 - math.exp(-denitRateCoeff * dt));
+    final double denitFlux = dt > 0 ? nDenitrified / dt : 0.0; // mg N / kg / s
 
-    // Stoichiometry: 1 mg NO3- reduced approx oxidizes 0.8 mg Labile C
-    // Reference: Reddy & DeLaune (2008) - Heterotrophic denitrification
-    final double cOxidizedAnaerobic = nDenitrified * 0.8;
-    final double newLabileC = (layer.labileCarbon - cOxidizedAnaerobic).clamp(
+    // Stoichiometry: 1 mg NO3-N reduced oxidizes ~0.8 mg Labile C
+    // Convert mg C/kg back to kg C/m³ before subtracting from labileCarbon/POM.
+    final double cOxidizedKgM3 = (nDenitrified * 0.8) * rho * 1e-6;
+    final double newLabileC = (layer.labileCarbon - cOxidizedKgM3).clamp(
       0.0,
       ModelConfig.of('particulateOrganicMatterMax'),
     );
 
     // --- E. BIOLOGICAL NITROGEN FIXATION (BNF) ---
-    // Minimal base rate, boosted by low mineral N and presence of exudates
+    // Nitrogenase reduces N2 -> NH4+ (credited to NH4+ only to preserve mass balance).
     final double kBNF = ModelConfig.of('nitrogenCycle.kBNF');
     final double fNInhibition = math.exp(-0.1 * (nh4 + no3));
     final double nFixed =
-        kBNF * fTemp * fNInhibition * (1.0 + layer.labileCarbon * 0.01) * dt;
+        kBNF * fTemp * fNInhibition * (1.0 + labileCMgKg * 0.001) * dt;
 
-    // --- EULER INTEGRATION (Pool Updates) ---
-    // POM-N is unchanged here; MicrobialEnzymesSolver is responsible for
-    // depolymerization of organic N (protease / urease).
+    // --- POOL UPDATES ---
     double newPomN = pomN.clamp(0.0, ModelConfig.of('organicNitrogenMax'));
-    double newMicN = (micN + nImmobilized + nFixed).clamp(
+    double newMicN = (micN + nImmobilized).clamp(
       0.0,
       ModelConfig.of('microbialNitrogenMax'),
     );
@@ -120,14 +131,13 @@ class NitrogenCycleModel {
       ModelConfig.of('nitrateMax'),
     );
 
-    // Update gas pools (simplified stoichiometry)
-    // Denitrification produces N2O (intermediate) and N2 (end product)
-    // Here we track N2O accumulation (mol/m^3)
+    // N2O stoichiometry:
+    // nDenitrified [mg N/kg] * rho [kg/m³] * 1e-3 [g/mg] = g N / m³ bulk soil.
+    // 28.014 g N per mol N2O; ~25% of denitrified N emitted as N2O (rest N2).
+    // Divide by air-filled porosity eps to obtain soil-air concentration [mol N2O/m³ air].
+    final double epsGas = airFilledPorosity.clamp(0.01, 1.0);
     final double n2oProduced =
-        (nDenitrified * layer.bulkDensity * 1e-6) / 28.0; // mg/kg to mol/m^3
-
-    // Task 3/6: MAOM-N turnover (stabilization of necromass) moved to AggregationSolver.
-    // This ensures that stable N accumulation is strictly coupled with stable C (MAOM-C).
+        ((nDenitrified * rho * 1e-3) / 28.014) * 0.25 / epsGas;
 
     return layer.copyWith(
       organicNitrogen: newPomN,
@@ -135,8 +145,8 @@ class NitrogenCycleModel {
       ammoniumContent: newNh4,
       nitrateContent: newNo3,
       nitrogenContent: newNh4 + newNo3,
-      nitrificationRate: nitRate,
-      denitrificationRate: denitRate,
+      nitrificationRate: nitFlux,
+      denitrificationRate: denitFlux,
       nitrousOxideContent: (layer.nitrousOxideContent + n2oProduced).clamp(
         0.0,
         ModelConfig.of('nitrousOxideMax'),

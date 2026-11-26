@@ -28,21 +28,20 @@ class EnergySolver {
   }) {
     final double resolvedAirTemperature =
         airTemperature ?? SimulationConstants.baseAirTemperature;
-    // 1. Update Profile Albedo (Darker when wet, darker when covered by plants)
+    // 1. Update Bare-Soil Surface Albedo (darker when wet) and Canopy Shading
     final firstLayer = profile.layers.first;
     final double wetnessFactor = (firstLayer.waterContent / firstLayer.porosity)
         .clamp(0.0, 1.0);
 
-    // Sum LAI from all plants for shading effect
+    // Sum LAI from all plants for Beer-Lambert canopy interception (k = 0.5).
     final double totalLai = plants.fold(0.0, (sum, p) => sum + p.lai);
-    final double laiFactor = totalLai / 10.0; // Scaled for multi-plant canopy
+    final double canopyTransmittance = math.exp(-0.5 * totalLai);
 
-    // Base albedo reduced by wetness (up to 50%) and LAI (up to 40%)
-    final double currentAlbedo =
-        (0.2 * (1.0 - 0.5 * wetnessFactor) * (1.0 - 0.4 * laiFactor)).clamp(
-          0.05,
-          0.3,
-        );
+    // Wet soil absorbs more radiation (darker bare-soil albedo).
+    final double currentAlbedo = (0.2 * (1.0 - 0.5 * wetnessFactor)).clamp(
+      0.08,
+      0.3,
+    );
 
     // 2. Update Layer Thermal Properties
     final updatedLayers = profile.layers.map((l) {
@@ -70,6 +69,7 @@ class EnergySolver {
         airTemperature: resolvedAirTemperature,
         latentHeat: latentHeat,
         solarRadiation: solarRadiation,
+        canopyTransmittance: canopyTransmittance,
       );
     }
     return currentProfile;
@@ -82,6 +82,7 @@ class EnergySolver {
     double? airTemperature,
     double latentHeat = 0.0,
     double? solarRadiation,
+    double canopyTransmittance = 1.0,
   }) {
     final double resolvedAirTemperature =
         airTemperature ?? SimulationConstants.baseAirTemperature;
@@ -89,13 +90,14 @@ class EnergySolver {
     final updatedLayers = List<SoilLayer>.from(profile.layers);
     final heatFluxes = List<double>.filled(n + 1, 0.0);
 
-    // 1. Shortwave Radiation (Diurnal cycle or Override)
+    // 1. Shortwave Radiation (Diurnal cycle or Override) shaded by canopy
     final double dayTime = t % 86400.0;
     final double hourAngle = (dayTime / 86400.0) * 2.0 * math.pi;
     final double solarIntensity =
         solarRadiation ??
         (math.max(0.0, math.sin(hourAngle - math.pi / 2.0)) * solarConstant);
-    final double netShortwave = (1.0 - profile.surfaceAlbedo) * solarIntensity;
+    final double netShortwave =
+        (1.0 - profile.surfaceAlbedo) * solarIntensity * canopyTransmittance;
 
     // 2. Surface Energy Balance
     final surfaceTemp = profile.layers.first.temperature;

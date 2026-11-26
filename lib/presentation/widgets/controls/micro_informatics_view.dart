@@ -29,8 +29,8 @@ class MicroInformaticsView extends StatelessWidget {
     final double kMic = ModelConfig.of('gas.kMic');
     final double respMolPerM3Hr =
         layer.microbialBiomass * kMic * fTemp * fWater * fO2 * 3600.0;
-    final double nitMgPerKgHr =
-        layer.ammoniumContent * layer.nitrificationRate * 3600.0;
+    // nitrificationRate is stored as actual flux in mg N / kg / s.
+    final double nitMgPerKgHr = layer.nitrificationRate * 3600.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -100,8 +100,9 @@ class AtmosphericFluxLayerComponent extends Component
       if (l.nitrousOxideContent > maxN2oPool) {
         maxN2oPool = l.nitrousOxideContent;
       }
-      final denit = l.denitrificationRate * l.nitrateContent;
-      if (denit > maxDenitFlux) maxDenitFlux = denit;
+      if (l.denitrificationRate > maxDenitFlux) {
+        maxDenitFlux = l.denitrificationRate;
+      }
     }
     final soilN2oFlux = (maxN2oPool * 2.0 + maxDenitFlux * 1e5).clamp(0.0, 2.0);
 

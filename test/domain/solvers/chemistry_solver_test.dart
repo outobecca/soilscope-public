@@ -16,10 +16,10 @@ void main() {
       );
 
       final updated = ChemistrySolver.solve(profile, 1.0);
-      // Updated: TEA ladder gives ~700 mV for aerobic O₂ reduction
-      // pe = 13.75 for O₂→H₂O, Eh = pe × 59.2 × (1 - 0.14×pH) at pH 6.5
-      expect(updated.layers[0].redoxPotential, greaterThan(600.0));
-      expect(updated.layers[0].redoxPotential, lessThan(800.0));
+      // Empirical soil redox ladder (Reddy & DeLaune 2008): aerobic soil at pH 6.5
+      // sits around +500..+550 mV.
+      expect(updated.layers[0].redoxPotential, greaterThan(400.0));
+      expect(updated.layers[0].redoxPotential, lessThan(650.0));
     });
 
     test('Calculates low Eh for saturated soil', () {
@@ -37,15 +37,13 @@ void main() {
       );
 
       final updated = ChemistrySolver.solve(profile, 1.0);
-      // Updated: For truly anaerobic, need low O₂ AND time for redox to decline
-      // Initial O₂=0 leads to transition through TEA sequence
-      // Eh depends on dominant TEA - with NO₃ present, stays higher
-      expect(updated.layers[0].redoxPotential, lessThan(750.0));
+      // With O2 depleted and NO3 present, suboxic Eh drops into denitrification range (< 350 mV).
+      expect(updated.layers[0].redoxPotential, lessThan(350.0));
+      expect(updated.layers[0].redoxPotential, greaterThan(150.0));
     });
 
     test('Calculates EC based on ion concentration', () {
-      // Physically correct formula sums meq/L of ions.
-      // Expected EC with updated formula is approx 4.65
+      // Elemental equivalent weights (NO3-N, NH4-N, PO4-P) with 0.05 * (anions + cations).
       final layer = _createLayer(0.25, 0.45);
       final profile = SoilProfile(
         id: 't',
@@ -56,7 +54,8 @@ void main() {
       );
 
       final updated = ChemistrySolver.solve(profile, 1.0);
-      expect(updated.layers[0].ec, closeTo(4.65, 0.01));
+      expect(updated.layers[0].ec, closeTo(3.19, 0.05));
+      expect(updated.layers[0].ec, closeTo(updated.layers[0].calculatedEC, 0.05));
     });
 
     test('Langmuir Isotherm: Kinetic (gradual) partitioning of Phosphate', () {

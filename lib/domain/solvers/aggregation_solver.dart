@@ -29,8 +29,12 @@ class AggregationSolver {
     for (int i = 0; i < updatedLayers.length; i++) {
       final layer = updatedLayers[i];
 
-      // 1. Environmental factors
-      final double fTemp = BiophysicsUtils.q10Factor(layer.temperature);
+      // 1. Environmental factors (explicitly using AggregationSolver q10 & tRef)
+      final double fTemp = BiophysicsUtils.q10Factor(
+        layer.temperature,
+        q10: q10,
+        tRef: tRef,
+      );
       final double airFilledPorosity = (layer.porosity - layer.waterContent)
           .clamp(0.0, 1.0);
       // fWater here uses AFP threshold for aggregate stability / EPS context.
@@ -90,6 +94,7 @@ class AggregationSolver {
           fungiDeathBase *
           fTemp *
           (1.1 - fRedox) *
+          (1.0 + layer.cultivationDisturbance * 4.0) *
           dt;
       final double newFungi =
           (layer.fungalHyphaeDensity + fungiGrowth - fungiDeath).clamp(
@@ -117,11 +122,16 @@ class AggregationSolver {
             dt;
       }
 
+      // Tillage disturbance mechanically breaks macro-aggregates
+      final double tillageBreakdown =
+          layer.aggregateStability * layer.cultivationDisturbance * 5.0e-5 * dt;
+
       final double newStability =
-          (layer.aggregateStability + stabilityBuilding - slaking).clamp(
-            0.05,
-            1.0,
-          );
+          (layer.aggregateStability +
+                  stabilityBuilding -
+                  slaking -
+                  tillageBreakdown)
+              .clamp(0.05, 1.0);
 
       // 5. Shrink-Swell (Cracking)
       double targetMacro = 0.0;
@@ -137,35 +147,45 @@ class AggregationSolver {
           (targetMacro - layer.effectiveMacroPorosity) *
               (1.0 - math.exp(-1e-4 * dt));
 
-      // 6. Bio-Aggregation Feedback
-      double crustFactor = 1.0;
+      // 6. Bio-Aggregation Feedback (dt-invariant exponential update)
+      double crustDecay = 1.0;
       if (i == 0 && newStability < 0.3 && precipitation > 0) {
-        crustFactor = 0.1 + 0.9 * (newStability / 0.3);
+        final double severity = (1.0 - newStability / 0.3).clamp(0.0, 1.0);
+        crustDecay = math.exp(-5.0e-4 * severity * dt);
       }
 
       final double fAgg = (newEps * 0.3) + (newFungi * 2.0);
       final double structuralIntegrity = (1.0 + fAgg * 0.05 + newMacro * 10.0)
           .clamp(1.0, 20.0);
       final double ksatChangeRate = SimulationConstants.ksatChangeRate;
-      final double newKsat =
-          layer.kSat *
-          (1.0 + (structuralIntegrity - 1.0) * activity * ksatChangeRate * dt) *
-          crustFactor;
+      final double ksatGrowth = math.exp(
+        (structuralIntegrity - 1.0) * activity * ksatChangeRate * dt,
+      );
+      final double ksatMax = math.max(layer.kSat, 1.0e-3);
+      final double newKsat = (layer.kSat * ksatGrowth * crustDecay).clamp(
+        1.0e-9,
+        ksatMax,
+      );
 
       // 7. MAOM Stabilization (Stable Carbon & Nitrogen)
-      // Task 3/6: Consolidation of necro-mass stabilization logic.
       // High clay fraction increases MAOM capacity and protection (Cotrufo et al. 2013).
       final double fClay = (layer.clayFraction * 2.0).clamp(0.1, 1.0);
       final double maomStabRate = SimulationConstants.maomStabRate;
       final double deathRate = SimulationConstants.microbialDeathRate;
 
-      // Calculate fluxes based on current biomass pools
-      final double cDeathFlux = layer.microbialBiomass * deathRate * fTemp * dt;
+      // Convert microbial C death flux [mg C/kg] to [kg C/m³] to match POM/MAOM units.
+      final double cDeathFluxKgM3 =
+          layer.microbialBiomass *
+          deathRate *
+          fTemp *
+          dt *
+          layer.bulkDensity *
+          1e-6;
       final double nDeathFlux =
           layer.microbialNitrogen * deathRate * fTemp * dt;
 
       // Stabilization: Fraction of dead biomass captured by mineral surfaces
-      final double cStabilized = (cDeathFlux * maomStabRate * fClay).clamp(
+      final double cStabilized = (cDeathFluxKgM3 * maomStabRate * fClay).clamp(
         0.0,
         layer.particulateOrganicMatter * 0.5,
       );
@@ -184,8 +204,7 @@ class AggregationSolver {
         ModelConfig.of('maomNitrogenMax'),
       );
 
-      // Stoichiometric sync: subtract stabilized portion from POM/Biomass if not handled elsewhere.
-      // Since MicrobialEnzymesSolver adds ALL death to POM, we subtract the stabilized part from POM.
+      // Subtract stabilized portion from POM / microbial N and keep organicCarbon synced.
       final double newPom = (layer.particulateOrganicMatter - cStabilized)
           .clamp(0.0, ModelConfig.of('particulateOrganicMatterMax'));
       final double newMicN = (layer.microbialNitrogen - nStabilized).clamp(
@@ -202,9 +221,11 @@ class AggregationSolver {
         // MAOM Updates
         mineralAssociatedOrganicMatter: newMaomC,
         stableCarbon: newMaomC,
+        necromass: newMaomC,
         maomNitrogen: newMaomN,
         particulateOrganicMatter: newPom,
         labileCarbon: newPom,
+        organicCarbon: newPom + newMaomC,
         microbialNitrogen: newMicN,
       );
     }
