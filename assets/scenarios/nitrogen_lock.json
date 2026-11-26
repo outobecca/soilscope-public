@@ -127,7 +127,7 @@
       "triggerTime": 20.0,
       "targetId": "controls",
       "title": "Täydennyslannoitus tai typensitojakasvit",
-      "description": "Purkaa typpilukko lisäämällä hallintapaneelista kohdennettu typpilannoitus mikrobien tarpeen tyydyttämiseksi tai lisäämällä typensitojakasveja (apila/palkokasvit), jotka hyödyntävät ilmakehän typpeä symbioosissa."
+      "description": "Pura typpilukko lisäämällä alapalkin työkalupalkista (Pikatoiminnot) kohdennettu typpilannoitus mikrobien tarpeen tyydyttämiseksi tai kylvämällä typensitojakasveja (apila/palkokasvit), jotka hyödyntävät ilmakehän typpeä symbioosissa."
     },
     {
       "triggerTime": 60.0,

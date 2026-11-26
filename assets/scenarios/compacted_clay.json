@@ -170,7 +170,7 @@
       "triggerTime": 15.0,
       "targetId": "controls",
       "title": "Maan kuohkeutus ja syväjuuriset kasvit",
-      "description": "Avaa oikea hallintapaneeli ja suorita mekaaninen muokkaus pintakerroksen avaamiseksi. Kokeile myös kylvää syväjuurista aluskasvia (sinimailanen tai öljyretikka), joka luo bioporeja."
+      "description": "Avaa alapalkin työkalupalkista Pikatoiminnot ja suorita mekaaninen muokkaus pintakerroksen avaamiseksi. Kokeile myös kylvää syväjuurista aluskasvia (sinimailanen tai öljyretikka), joka luo bioporeja."
     },
     {
       "triggerTime": 60.0,
