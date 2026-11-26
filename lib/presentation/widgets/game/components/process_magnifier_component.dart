@@ -3,6 +3,7 @@ import 'package:flame/components.dart';
 import 'package:material_ui/material_ui.dart';
 import '../soil_scope_game.dart';
 import '../../../providers/simulation_session_provider.dart';
+import '../../../providers/ui_state_provider.dart';
 import '../../../../domain/models/biophysical_state.dart';
 
 enum MagnifierType { leaf, stem, root, rhizosphere, microbe, soilStructure, apicalMeristem }
@@ -78,6 +79,20 @@ class ProcessMagnifierComponent extends PositionComponent
 
   @visibleForTesting
   double get opacity => _opacity;
+
+  /// Responsive scale factor so the circular lens and its callout labels fit
+  /// comfortably on narrow phone viewports without clipping or colliding with
+  /// the top HUD and bottom toolbar.
+  double get _viewportScale {
+    final vp = game.camera.viewport.size;
+    if (vp.x <= 0 || vp.x >= 700) return 1.0;
+    final byWidth = (vp.x - 32) / 360.0;
+    final byHeight = (vp.y - 260) / 300.0;
+    return math.min(byWidth, byHeight).clamp(0.68, 0.92);
+  }
+
+  @visibleForTesting
+  double get effectiveRadius => radius * _viewportScale;
   
   // Reference to the world hotspot for orientation
   Vector2? hotspotWorldPosition;
@@ -108,6 +123,8 @@ class ProcessMagnifierComponent extends PositionComponent
     if (_opacity <= 0) return;
 
     final center = Offset(size.x / 2, size.y / 2);
+    final double vpScale = _viewportScale;
+    final double renderScale = _scale * vpScale;
 
     // 0. Projection Beam (Orientation Linkage)
     if (_opacity > 0.1 && hotspotWorldPosition != null) {
@@ -117,23 +134,24 @@ class ProcessMagnifierComponent extends PositionComponent
     // 1. Outer glow: two fills avoid a 25 px offscreen blur over the lens.
     canvas.drawCircle(
       center,
-      (radius + 45) * _scale,
+      (radius + 45) * renderScale,
       _glowPaint
         ..maskFilter = null
         ..color = const Color(0xFF38BDF8).withValues(alpha: _opacity * 0.05),
     );
     canvas.drawCircle(
       center,
-      (radius + 15) * _scale,
+      (radius + 15) * renderScale,
       _glowPaint
         ..color = const Color(0xFF38BDF8).withValues(alpha: _opacity * 0.10),
     );
 
     // 2. Main Glass Circle
-    final circleRect = Rect.fromCircle(center: center, radius: radius);
+    final double scaledRadius = radius * vpScale;
+    final circleRect = Rect.fromCircle(center: center, radius: scaledRadius);
     canvas.drawCircle(
       center,
-      radius * _scale,
+      radius * renderScale,
       _circlePaint
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
@@ -142,7 +160,7 @@ class ProcessMagnifierComponent extends PositionComponent
             const Color(0xFF1E293B).withValues(alpha: _opacity * 0.98),
             const Color(0xFF0F172A).withValues(alpha: _opacity * 0.98),
           ],
-        ).createShader(Rect.fromCircle(center: center, radius: radius)),
+        ).createShader(circleRect),
     );
     
     // Backdrop blur effect (Simulation)
@@ -151,7 +169,7 @@ class ProcessMagnifierComponent extends PositionComponent
     final blurSimPaint = _blurSimPaint
       ..maskFilter = null
       ..color = Colors.black.withValues(alpha: _opacity * 0.22);
-    canvas.drawCircle(center, radius * _scale, blurSimPaint);
+    canvas.drawCircle(center, radius * renderScale, blurSimPaint);
     
     // Magnification Level Badge
     final magLevel = switch (type) {
@@ -168,7 +186,7 @@ class ProcessMagnifierComponent extends PositionComponent
     // Glossy shine
     canvas.drawCircle(
       center,
-      (radius - 5) * _scale,
+      (radius - 5) * renderScale,
       _circlePaint
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
@@ -188,17 +206,17 @@ class ProcessMagnifierComponent extends PositionComponent
           const Color(0xFF38BDF8).withValues(alpha: _opacity),
         ],
       ).createShader(circleRect);
-    canvas.drawCircle(center, radius * _scale, borderPaint);
+    canvas.drawCircle(center, radius * renderScale, borderPaint);
 
     // 3. Detailed Anatomy (Clipped)
     canvas.save();
     final clipPath = Path()
-      ..addOval(Rect.fromCircle(center: center, radius: radius * _scale));
+      ..addOval(Rect.fromCircle(center: center, radius: radius * renderScale));
     canvas.clipPath(clipPath);
     // Scale anatomy with the magnifier
     canvas.save();
     canvas.translate(center.dx, center.dy);
-    canvas.scale(_scale);
+    canvas.scale(renderScale);
     canvas.translate(-center.dx, -center.dy);
     _drawDetailedAnatomy(canvas, center);
     canvas.restore();
@@ -212,10 +230,10 @@ class ProcessMagnifierComponent extends PositionComponent
     // Scanning line effect
     if (_opacity > 0.1) {
        final scanlinePaint = (_scanlinePaint..color = Colors.cyanAccent.withValues(alpha: 0.1 * _opacity));
-       final yPos = center.dy - (radius * _scale) + (_scanlineOffset / 240) * (radius * 2 * _scale);
+       final yPos = center.dy - (radius * renderScale) + (_scanlineOffset / 240) * (radius * 2 * renderScale);
        canvas.drawLine(
-         Offset(center.dx - radius * _scale * 0.8, yPos), 
-         Offset(center.dx + radius * _scale * 0.8, yPos), 
+         Offset(center.dx - radius * renderScale * 0.8, yPos), 
+         Offset(center.dx + radius * renderScale * 0.8, yPos), 
          scanlinePaint,
        );
     }
@@ -713,7 +731,11 @@ class ProcessMagnifierComponent extends PositionComponent
       textDirection: TextDirection.ltr,
     )..layout();
 
-    final badgePos = Offset(center.dx + radius - 35, center.dy - radius + 25);
+    final scaledRadius = effectiveRadius;
+    final badgePos = Offset(
+      center.dx + scaledRadius - 30 * _viewportScale,
+      center.dy - scaledRadius + 22 * _viewportScale,
+    );
     final rect = RRect.fromRectAndRadius(
       Rect.fromCenter(center: badgePos, width: tp.width + 12, height: 16),
       const Radius.circular(8),
@@ -735,9 +757,14 @@ class ProcessMagnifierComponent extends PositionComponent
       MagnifierType.apicalMeristem => [{'text': l.primordia.toUpperCase(), 'pos': const Offset(-160, -60)}, {'text': l.stemCells.toUpperCase(), 'pos': const Offset(130, -30)}, {'text': l.apicalDome.toUpperCase(), 'pos': const Offset(130, 40)}],
     };
 
+    final vpScale = _viewportScale;
+    final viewportWidth = game.camera.viewport.size.x;
+    final localViewportLeft = 8.0 - (position.x - size.x / 2);
+    final localViewportRight = viewportWidth - 8.0 - (position.x - size.x / 2);
+
     final textStyle = TextStyle(
       color: Colors.white.withValues(alpha: _opacity),
-      fontSize: 12,
+      fontSize: vpScale < 1.0 ? 10.5 : 12,
       fontFamily: 'monospace',
       fontWeight: FontWeight.bold,
     );
@@ -751,10 +778,19 @@ class ProcessMagnifierComponent extends PositionComponent
         textDirection: TextDirection.ltr,
       )..layout();
 
+      final scaledDx = pos.dx * vpScale;
+      final scaledDy = pos.dy * vpScale;
+      double rawX = center.dx + scaledDx;
+      if (viewportWidth > 0) {
+        final minLabelX = localViewportLeft + 4;
+        final maxLabelX = math.max(minLabelX, localViewportRight - tp.width - 4);
+        rawX = rawX.clamp(minLabelX, maxLabelX).toDouble();
+      }
+
       // Pixel-snap label position
       final labelPos = Offset(
-        (center.dx + pos.dx).roundToDouble(),
-        (center.dy + pos.dy).roundToDouble(),
+        rawX.roundToDouble(),
+        (center.dy + scaledDy).roundToDouble(),
       );
 
       // Background pill for readability
@@ -769,13 +805,14 @@ class ProcessMagnifierComponent extends PositionComponent
       );
       canvas.drawRRect(
         bgRect,
-        (_bgRectPaint..color = const Color(0xFF0F172A).withValues(alpha: _opacity * 0.7)),
+        (_bgRectPaint..color = const Color(0xFF0F172A).withValues(alpha: _opacity * 0.78)),
       );
 
       tp.paint(canvas, labelPos);
+      final bool isRight = pos.dx > 0;
       canvas.drawLine(
-        labelPos + Offset(pos.dx > 0 ? -5 : tp.width + 5, tp.height / 2),
-        center + Offset(pos.dx > 0 ? 80.0 : -80.0, pos.dy + tp.height / 2),
+        labelPos + Offset(isRight ? -5 : tp.width + 5, tp.height / 2),
+        center + Offset((isRight ? 80.0 : -80.0) * vpScale, scaledDy + tp.height / 2),
         linePaint,
       );
     }
@@ -793,14 +830,14 @@ class ProcessMagnifierComponent extends PositionComponent
     final titleTp = TextPainter(
       text: TextSpan(
         text: title,
-        style: textStyle.copyWith(fontSize: 12, letterSpacing: 1.5),
+        style: textStyle.copyWith(fontSize: vpScale < 1.0 ? 11 : 12, letterSpacing: 1.4),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
 
     final titleCenter = Offset(
       center.dx.roundToDouble(),
-      (center.dy - radius - 25).roundToDouble(),
+      (center.dy - effectiveRadius - 22).roundToDouble(),
     );
     final titleBg = RRect.fromRectAndRadius(
       Rect.fromCenter(
@@ -865,7 +902,34 @@ class ProcessMagnifierComponent extends PositionComponent
     final camPos = camera.viewfinder.position;
     final viewportSize = camera.viewport.size;
     final hotspot = hotspotWorldPosition;
-    
+    final scaledRadius = effectiveRadius;
+    final isCompact = viewportSize.x < 700;
+
+    if (isCompact) {
+      // On narrow mobile viewports, GamificationBar is hidden while Nanovision
+      // is active and MicroscopeHudController sits at the very top (~108 px).
+      // Keep the circular lens centered horizontally and safely below the HUD
+      // (including its 36 px top title badge).
+      const double topHudReserve = 122.0;
+      const double titleClearance = 38.0;
+      final bool hasPinnedInfo =
+          game.ref.read(uIStateProvider)?.isPinned ?? false;
+      final double bottomReserve = hasPinnedInfo
+          ? (viewportSize.y * 0.34).clamp(160.0, 320.0) + 104.0
+          : 112.0;
+
+      final double minY = topHudReserve + scaledRadius + titleClearance;
+      final double maxY = math.max(
+        minY,
+        viewportSize.y - bottomReserve - scaledRadius,
+      );
+      final double targetY = hasPinnedInfo
+          ? minY
+          : ((minY + maxY) * 0.5).clamp(minY, maxY).toDouble();
+      position = Vector2(viewportSize.x / 2, targetY);
+      return;
+    }
+
     // World-to-Viewport transformation. Before targets are initialized, use a
     // safe upper-center anchor so the microscope is never drawn at (0, 0).
     final screenX = hotspot == null
@@ -877,27 +941,25 @@ class ProcessMagnifierComponent extends PositionComponent
 
     // Smart positioning:
     // Try to stay on the same side as the plant, but offset to avoid covering the hotspot
-    final double xOffset = screenX > viewportSize.x / 2 ? -radius - 80 : radius + 80;
+    final double xOffset = screenX > viewportSize.x / 2 ? -scaledRadius - 80 : scaledRadius + 80;
     
     // Vertical bias: prefer staying above the hotspot to avoid the gamebar
     double targetX = screenX + xOffset;
-    double targetY = screenY - radius - 60;
+    double targetY = screenY - scaledRadius - 60;
 
     // CONSTRAINTS: Avoid off-screen, gamebar, and right action bar
     final session = game.ref.read(simulationSessionProvider);
     final panelHeight = session.isMicroscopeEnabled ? 170.0 : 120.0; 
     const rightBarWidth = 100.0; // Buffer for quick actions
     
-    // Keep within horizontal bounds, avoiding right bar. Small phones can be
-    // narrower than the full magnifier diameter, so never pass an inverted
-    // range to clamp (that would throw and stop the microscope from showing).
-    final minX = radius + 20;
-    final maxX = math.max(minX, viewportSize.x - radius - rightBarWidth);
+    // Keep within horizontal bounds, avoiding right bar.
+    final minX = scaledRadius + 20;
+    final maxX = math.max(minX, viewportSize.x - scaledRadius - rightBarWidth);
     targetX = targetX.clamp(minX, maxX);
     
-    // Keep within vertical bounds, avoiding the bottom panel
-    final minY = radius + 40;
-    final maxY = math.max(minY, viewportSize.y - panelHeight - radius - 20);
+    // Keep within vertical bounds, avoiding the top microscope HUD and bottom panel
+    final minY = scaledRadius + (session.isMicroscopeEnabled ? 190.0 : 40.0);
+    final maxY = math.max(minY, viewportSize.y - panelHeight - scaledRadius - 20);
     targetY = targetY.clamp(minY, maxY);
 
     position = Vector2(targetX, targetY);

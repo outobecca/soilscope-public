@@ -558,78 +558,95 @@ class _MainSimulationScreenState extends ConsumerState<MainSimulationScreen>
             ),
 
             // 2. TOP BAR (MISSION & SIDEBAR TOGGLES)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: topBarHorizontalPadding,
-                    vertical: topBarVerticalPadding,
-                  ),
-                  child: FocusTraversalOrder(
-                    key: const ValueKey('topbar-focus-region'),
-                    order: const NumericFocusOrder(1),
-                    child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Reserve the toggle's space while its sidebar is
-                          // open. Otherwise the gamification strip expands and
-                          // visibly jumps to the left on every open/close.
-                          Visibility(
-                            visible: !isLeftSidebarOpen,
-                            maintainSize: true,
-                            maintainAnimation: true,
-                            maintainState: true,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 8.0),
-                              child: useCompactTopBar
-                                  ? IconButton.filledTonal(
-                                      onPressed: _toggleLeftSidebar,
-                                      icon: const Icon(Icons.menu),
-                                      tooltip: l10n.dashboard,
-                                    )
-                                  : FilledButton.tonalIcon(
-                                      onPressed: _toggleLeftSidebar,
-                                      icon: const Icon(Icons.menu),
-                                      label: Text(l10n.dashboard.toUpperCase()),
-                                    ),
-                            ),
-                          ),
-                          SizedBox(width: topBarGap),
-                          const Expanded(child: GamificationBar()),
-                          SizedBox(width: topBarGap),
-                          Visibility(
-                            visible: !isRightSidebarOpen,
-                            maintainSize: true,
-                            maintainAnimation: true,
-                            maintainState: true,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 8.0),
-                              child: useCompactTopBar
-                                  ? IconButton.filledTonal(
-                                      onPressed: _toggleRightSidebar,
-                                      icon: const Icon(Icons.settings),
-                                      tooltip: l10n.controls,
-                                    )
-                                  : FilledButton.tonalIcon(
-                                      onPressed: _toggleRightSidebar,
-                                      icon: const Icon(Icons.settings),
-                                      label: Text(l10n.controls.toUpperCase()),
-                                    ),
-                            ),
-                          ),
-                        ],
+            // Hide the top gamification strip on narrow mobile screens while
+            // Nanovision microscope is active so the microscope HUD can dock
+            // at the top edge and leave room for the circular lens.
+            Consumer(
+              builder: (context, ref, child) {
+                final microscopeOpen = ref.watch(
+                  simulationSessionProvider.select((s) => s.isMicroscopeEnabled),
+                );
+                if (isMobile && microscopeOpen) {
+                  return const SizedBox.shrink();
+                }
+                return Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: topBarHorizontalPadding,
+                        vertical: topBarVerticalPadding,
                       ),
-                    ],
+                      child: FocusTraversalOrder(
+                        key: const ValueKey('topbar-focus-region'),
+                        order: const NumericFocusOrder(1),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // Reserve the toggle's space while its sidebar is
+                                // open. Otherwise the gamification strip expands and
+                                // visibly jumps to the left on every open/close.
+                                Visibility(
+                                  visible: !isLeftSidebarOpen,
+                                  maintainSize: true,
+                                  maintainAnimation: true,
+                                  maintainState: true,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(top: 8.0),
+                                    child: useCompactTopBar
+                                        ? IconButton.filledTonal(
+                                            onPressed: _toggleLeftSidebar,
+                                            icon: const Icon(Icons.menu),
+                                            tooltip: l10n.dashboard,
+                                          )
+                                        : FilledButton.tonalIcon(
+                                            onPressed: _toggleLeftSidebar,
+                                            icon: const Icon(Icons.menu),
+                                            label: Text(
+                                              l10n.dashboard.toUpperCase(),
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                                SizedBox(width: topBarGap),
+                                const Expanded(child: GamificationBar()),
+                                SizedBox(width: topBarGap),
+                                Visibility(
+                                  visible: !isRightSidebarOpen,
+                                  maintainSize: true,
+                                  maintainAnimation: true,
+                                  maintainState: true,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(top: 8.0),
+                                    child: useCompactTopBar
+                                        ? IconButton.filledTonal(
+                                            onPressed: _toggleRightSidebar,
+                                            icon: const Icon(Icons.settings),
+                                            tooltip: l10n.controls,
+                                          )
+                                        : FilledButton.tonalIcon(
+                                            onPressed: _toggleRightSidebar,
+                                            icon: const Icon(Icons.settings),
+                                            label: Text(
+                                              l10n.controls.toUpperCase(),
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  ),
-                ),
-              ),
+                );
+              },
             ),
 
             // Engine failure banner with a retry action.
@@ -754,6 +771,26 @@ class _MainSimulationScreenState extends ConsumerState<MainSimulationScreen>
                   );
                 }
 
+                if (isMobile) {
+                  // On narrow mobile screens, anchor pinned inspection cards
+                  // to the bottom just above the quick-actions toolbar so the
+                  // upper/middle canvas and microscope lens stay unobstructed.
+                  return Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 92,
+                    child: SafeArea(
+                      top: false,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: (screenHeight * 0.34).clamp(160.0, 320.0),
+                        ),
+                        child: const HoverTooltip(),
+                      ),
+                    ),
+                  );
+                }
+
                 // The microscope controller spans most of the top strip until
                 // the layout is wide enough to leave room beside it. Keep the
                 // touch-accessible inspection card below it in that range.
@@ -761,9 +798,7 @@ class _MainSimulationScreenState extends ConsumerState<MainSimulationScreen>
                     microscopeOpen && screenWidth < 1100;
                 return Positioned(
                   right: (isRightSidebarOpen && isExpanded) ? 340 : 20,
-                  top: isMobile
-                      ? (microscopeOverlapsCard ? 210 : 80)
-                      : (microscopeOverlapsCard ? 210 : 140),
+                  top: microscopeOverlapsCard ? 210 : 140,
                   child: const SafeArea(child: HoverTooltip()),
                 );
               },
@@ -778,8 +813,11 @@ class _MainSimulationScreenState extends ConsumerState<MainSimulationScreen>
                 if (!isMicroscope) return const SizedBox.shrink();
 
                 return Positioned(
-                  top: isMobile ? 80 : 88,
-                  left: (isLeftSidebarOpen && isExpanded) ? 336 : 16,
+                  top: isMobile ? 8 : 88,
+                  left: isMobile
+                      ? 12
+                      : ((isLeftSidebarOpen && isExpanded) ? 336 : 16),
+                  right: isMobile ? 12 : null,
                   child: const SafeArea(child: MicroscopeHudController()),
                 );
               },

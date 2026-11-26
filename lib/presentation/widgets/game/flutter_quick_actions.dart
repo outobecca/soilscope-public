@@ -109,7 +109,12 @@ class FlutterQuickActions extends ConsumerWidget {
                 : Icons.biotech_outlined,
             label: l10n.microscope,
             isActive: session.isMicroscopeEnabled,
-            onTap: () => _toggleMicroscope(ref, l10n, session),
+            onTap: () => _toggleMicroscope(
+              ref,
+              l10n,
+              session,
+              isCompact: MediaQuery.of(context).size.width < 700,
+            ),
           ),
           _buildActionButton(
             context: context,
@@ -126,13 +131,20 @@ class FlutterQuickActions extends ConsumerWidget {
   void _toggleMicroscope(
     WidgetRef ref,
     AppLocalizations l10n,
-    SimulationSessionState session,
-  ) {
+    SimulationSessionState session, {
+    bool isCompact = false,
+  }) {
     final sessionNotifier = ref.read(simulationSessionProvider.notifier);
     final uiNotifier = ref.read(uIStateProvider.notifier);
     final wasEnabled = session.isMicroscopeEnabled;
     sessionNotifier.toggleMicroscope();
     if (!wasEnabled) {
+      if (isCompact) {
+        // On compact mobile viewports, keep the microscope lens unobstructed;
+        // users can open the educational card on demand from the HUD info button.
+        uiNotifier.clearHoverInfo();
+        return;
+      }
       final targetName = session.selectedInspectorType ?? 'rhizosphere';
       final targetType =
           MicroscopeInfoHelper.parseType(targetName) ?? MagnifierType.rhizosphere;

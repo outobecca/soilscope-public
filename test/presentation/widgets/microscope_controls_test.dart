@@ -137,7 +137,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(container.read(uIStateProvider), isNotNull);
 
-      await tester.tap(find.byIcon(Icons.info_outline_rounded));
+      await tester.tap(find.byIcon(Icons.info_rounded));
       await tester.pumpAndSettle();
       expect(container.read(uIStateProvider), isNull);
     });

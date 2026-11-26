@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soilscope/main.dart';
 import 'package:soilscope/presentation/providers/scenarios_provider.dart';
+import 'package:soilscope/presentation/widgets/controls/microscope_hud_controller.dart';
 import 'package:soilscope/presentation/widgets/game/flutter_quick_actions.dart';
 import 'package:soilscope/presentation/widgets/gamification_bar.dart';
+import 'package:soilscope/presentation/widgets/hover_tooltip.dart';
 import 'package:soilscope/presentation/widgets/hud_dashboard.dart';
 import 'package:soilscope/domain/models/scenario.dart';
 import 'package:soilscope/domain/models/soil_layer.dart';
@@ -88,6 +90,40 @@ void main() {
       closeTo(bottomOpen.dx, 0.1),
     );
   });
+
+  testWidgets(
+    'mobile nanovision hides GamificationBar, docks HUD at top, and anchors HoverTooltip at bottom',
+    (WidgetTester tester) async {
+      await _pumpChrome(tester, const Size(390, 844), toggleSidebars: false);
+      expect(find.byType(GamificationBar), findsOneWidget);
+
+      // Open Nanovision from the bottom quick-actions bar.
+      await tester.tap(find.byIcon(Icons.biotech_outlined));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // GamificationBar is hidden on mobile while Nanovision is active so the
+      // compact HUD docks near the top edge and leaves room for the lens.
+      expect(find.byType(GamificationBar), findsNothing);
+      expect(find.byType(MicroscopeHudController), findsOneWidget);
+      final hudRect = tester.getRect(find.byType(MicroscopeHudController));
+      expect(hudRect.top, lessThan(24));
+
+      // Opening Nanovision on mobile must not auto-pin a covering HoverTooltip.
+      expect(find.byType(HoverTooltip), findsNothing);
+
+      // Opening the educational card via the HUD info button anchors it in the
+      // bottom half of the screen above the bottom toolbar.
+      await tester.tap(find.byIcon(Icons.info_outline_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.byType(HoverTooltip), findsOneWidget);
+      final tooltipRect = tester.getRect(find.byType(HoverTooltip));
+      expect(tooltipRect.top, greaterThan(400));
+      expect(tooltipRect.bottom, lessThanOrEqualTo(844 - 80));
+    },
+  );
 
   for (final size in const [
     Size(390, 844), // phone

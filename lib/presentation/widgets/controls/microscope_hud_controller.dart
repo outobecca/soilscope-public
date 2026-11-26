@@ -38,12 +38,15 @@ class MicroscopeHudController extends ConsumerWidget {
 
     final screenWidth = MediaQuery.of(context).size.width;
     final isCompact = screenWidth < 700;
+    final isInfoOpen = ref.watch(
+      uIStateProvider.select((info) => info?.isPinned ?? false),
+    );
 
     return Material(
       color: Colors.transparent,
       child: Container(
         constraints: BoxConstraints(
-          maxWidth: isCompact ? screenWidth - 32 : 680,
+          maxWidth: isCompact ? screenWidth - 24 : 680,
         ),
         decoration: BoxDecoration(
           color: const Color(0xFF090D16).withValues(alpha: 0.92),
@@ -70,7 +73,10 @@ class MicroscopeHudController extends ConsumerWidget {
           child: BlurSurface(
             sigma: 12,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompact ? 10 : 14,
+                vertical: isCompact ? 8 : 10,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -95,20 +101,22 @@ class MicroscopeHudController extends ConsumerWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Flexible(
-                              child: Text(
-                                l10n.nanovisionTitle.toUpperCase(),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 1.2,
-                                  fontFamily: 'monospace',
+                            if (!isCompact) ...[
+                              Flexible(
+                                child: Text(
+                                  l10n.nanovisionTitle.toUpperCase(),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1.2,
+                                    fontFamily: 'monospace',
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                overflow: TextOverflow.ellipsis,
                               ),
-                            ),
-                            const SizedBox(width: 8),
+                              const SizedBox(width: 8),
+                            ],
                             // Magnification & Active Target Badge. Flexible so a
                             // long target name ellipsizes instead of overflowing
                             // the narrow HUD.
@@ -148,7 +156,14 @@ class MicroscopeHudController extends ConsumerWidget {
                         iconSize: 18,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                        icon: const Icon(Icons.info_outline_rounded, color: Colors.white70),
+                        icon: Icon(
+                          isInfoOpen
+                              ? Icons.info_rounded
+                              : Icons.info_outline_rounded,
+                          color: isInfoOpen
+                              ? const Color(0xFF22D3EE)
+                              : Colors.white70,
+                        ),
                         tooltip: l10n.moreInfo,
                         onPressed: () {
                           final currentInfo = ref.read(uIStateProvider);

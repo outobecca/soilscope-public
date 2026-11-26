@@ -26,14 +26,17 @@ class HoverTooltip extends ConsumerWidget {
             : theme.colorScheme.primary);
 
     final screenWidth = MediaQuery.of(context).size.width;
-    final maxAllowedWidth = screenWidth - 32;
-    final targetWidth = isPinned ? 320.0 : 270.0;
+    final isCompact = screenWidth < 700;
+    final maxAllowedWidth = screenWidth - (isCompact ? 24 : 32);
+    final targetWidth = isCompact
+        ? maxAllowedWidth
+        : (isPinned ? 320.0 : 270.0);
     final effectiveMaxWidth = targetWidth > maxAllowedWidth ? maxAllowedWidth : targetWidth;
 
     return Material(
       color: Colors.transparent,
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(isCompact ? 12 : 16),
         constraints: BoxConstraints(maxWidth: effectiveMaxWidth),
         decoration: BoxDecoration(
           color: const Color(0xFF0F172A).withValues(alpha: 0.92),
@@ -59,10 +62,11 @@ class HoverTooltip extends ConsumerWidget {
           borderRadius: BorderRadius.circular(20),
           child: BlurSurface(
             sigma: 16,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                 _buildHeader(context, ref, info, theme, l10n, accentColor),
                 const SizedBox(height: 10),
                 Text(
@@ -128,6 +132,7 @@ class HoverTooltip extends ConsumerWidget {
           ),
         ),
       ),
+    ),
     );
   }
 
