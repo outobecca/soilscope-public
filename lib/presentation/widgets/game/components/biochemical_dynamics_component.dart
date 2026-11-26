@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart' show Colors;
 import '../soil_scope_game.dart';
 import '../../../providers/simulation_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../domain/models/plant.dart';
 import '../../../../domain/solvers/particle_physics_solver.dart';
 import 'rhizosphere_hotspot_component.dart';
 import 'molecule_particle_component.dart';
@@ -617,6 +618,28 @@ class BiochemicalDynamicsComponent extends Component
     return (length / pace * 1.6).clamp(12.0, 40.0);
   }
 
+  /// Computes a world-space origin on one of the plant's upper/mid leaves so
+  /// foliage process badges (such as photosynthesis) rise directly from the
+  /// canopy rather than floating out of empty sky beside the plant.
+  static Vector2 leafBadgeOrigin({
+    required Plant plant,
+    required double collarX,
+    required double collarY,
+    required double side,
+    required double leafT,
+    required double spreadFactor,
+  }) {
+    final shootScale = SceneCoordinateMapper.getShootScale(plant);
+    final visualHeight = SceneCoordinateMapper.plantVisualHeight(plant);
+    final leafSpread = 28.0 * math.max(0.55, shootScale);
+    final droopAngle = (1.0 - plant.turgorPressure).clamp(0.0, 1.0) * 0.22;
+    final stemLeanX = math.sin(droopAngle) * visualHeight * 0.4 * leafT;
+    return Vector2(
+      collarX + stemLeanX + side * leafSpread * spreadFactor,
+      collarY - visualHeight * leafT,
+    );
+  }
+
   void _spawnGasExchangeFlows(double dt) {
     final state = game.simulationState;
     if (state == null || state.plants.isEmpty) return;
@@ -646,14 +669,22 @@ class BiochemicalDynamicsComponent extends Component
       _photosynthesisLabelTimer -= dt;
       if (_photosynthesisLabelTimer <= 0 &&
           _hasLabelCapacity(ProcessMarkerType.photosynthesis)) {
+        final plantComp = _plantComponentFor(plant.id);
+        final collarX = plantComp?.position.x ?? (plantWorldPos.x + game.soilLeftX);
+        final collarY = plantComp?.position.y ?? surfaceY;
+        final origin = leafBadgeOrigin(
+          plant: plant,
+          collarX: collarX,
+          collarY: collarY,
+          side: _random.nextBool() ? 1.0 : -1.0,
+          leafT: 0.50 + _random.nextDouble() * 0.32,
+          spreadFactor: 0.65 + _random.nextDouble() * 0.35,
+        );
         game.world.add(
           ProcessLabel(
             type: ProcessMarkerType.photosynthesis,
             color: CPKStandards.colorC,
-            position: Vector2(
-              plantWorldPos.x + game.soilLeftX + 165,
-              surfaceY - visualHeight * 0.85,
-            ),
+            position: origin,
             showTitle: true,
           ),
         );
