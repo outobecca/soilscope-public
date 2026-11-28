@@ -116,7 +116,7 @@
     {
       "id": "lock_carbon",
       "title": "Build Stable Carbon",
-      "targetValue": 1.908,
+      "targetValue": 1.904,
       "type": "carbon"
     },
     {

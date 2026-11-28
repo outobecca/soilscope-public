@@ -162,9 +162,11 @@ class MicrobialEnzymesSolver {
       5.0,
     );
 
-    // Enzyme pool scales with microbial biomass [mg C/kg] and is boosted by priming
+    // Enzyme pool scales sublinearly with microbial biomass [mg C/kg] (mineral-surface
+    // saturation & exoenzyme turnover; Allison et al. 2010) and is boosted by priming.
     final double enzymePool =
-        (layer.microbialBiomass / 100.0) * (1.0 + totalPrimingFactor);
+        math.sqrt(math.max(0.0, layer.microbialBiomass) / 100.0) *
+        (1.0 + totalPrimingFactor * 0.4);
 
     // C/N constraint for net N mineralization
     // Mineralization peaks when C/N < 20, and drops towards 0 as C/N approaches 30.

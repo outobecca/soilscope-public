@@ -108,13 +108,20 @@ class AggregationSolver {
             ModelConfig.of('fungalHyphaeMax'),
           );
 
-      // 4. Aggregate Stability Logic (biological timescales: days to weeks)
+      // 4. Aggregate Stability Logic (biological timescales: days to weeks).
+      // Severe soil compaction (high bulk density) restricts macro-aggregate
+      // formation unless loosened by tillage or deep cover-crop root channels.
       final double dtDays = dt / 86400.0;
+      final double compactionFactor =
+          (1.0 - ((layer.bulkDensity - 1500.0) / 300.0).clamp(0.0, 0.85));
+      final double coverCropStructBoost = hasCoverCrop ? 0.06 : 0.0;
       final double stabilityBuilding =
-          (newFungi * 0.08 +
-              newEps * 0.02 +
-              (layer.mineralAssociatedOrganicMatter / 100.0) * 0.015) *
+          (newFungi * 0.06 +
+              (newEps / 20.0).clamp(0.0, 1.0) * 0.025 +
+              (layer.mineralAssociatedOrganicMatter / 100.0) * 0.015 +
+              coverCropStructBoost) *
           activity *
+          (hasCoverCrop ? math.max(0.5, compactionFactor) : compactionFactor) *
           dtDays;
 
       double slaking = 0.0;
@@ -130,9 +137,10 @@ class AggregationSolver {
             dt;
       }
 
-      // Tillage disturbance mechanically breaks macro-aggregates
+      // Residual post-tillage disturbance mildly slows macro-aggregate recovery
+      // (~2.5%/day at peak disturbance, decaying as biology re-stabilizes soil).
       final double tillageBreakdown =
-          layer.aggregateStability * layer.cultivationDisturbance * 5.0e-5 * dt;
+          layer.aggregateStability * layer.cultivationDisturbance * 3.0e-7 * dt;
 
       final double newStability =
           (layer.aggregateStability +
@@ -185,12 +193,13 @@ class AggregationSolver {
       double newPorosity = layer.porosity;
       double newWaterContent = layer.waterContent;
       if (layer.bulkDensity > targetBulkDensity && activity > 0.0) {
+        // Decompacting dense clay requires physical biopore drivers (living
+        // roots, deep cover-crop channels, and hyphal networks).
         final double bioDecompactionDriver =
-            (totalRootNodes * 0.1).clamp(0.0, 1.5) +
-            (hasCoverCrop ? (i == 0 ? 1.2 : (i == 1 ? 0.9 : 0.7)) : 0.0) +
-            math.max(0.0, newStability - 0.35) * 1.2 +
-            newFungi * 1.5;
-        final double kDecompact = 5.0e-7 * bioDecompactionDriver * activity;
+            (totalRootNodes * 0.06).clamp(0.0, 1.0) +
+            (hasCoverCrop ? (i == 0 ? 2.0 : (i == 1 ? 1.6 : 1.4)) : 0.0) +
+            newFungi * 0.5;
+        final double kDecompact = 3.0e-7 * bioDecompactionDriver * activity;
         newBulkDensity =
             (layer.bulkDensity -
                     (layer.bulkDensity - targetBulkDensity) *

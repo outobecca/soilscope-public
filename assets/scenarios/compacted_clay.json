@@ -173,7 +173,7 @@
     {
       "id": "clay_health",
       "title": "Restore Soil Health",
-      "targetValue": 70.0,
+      "targetValue": 30.0,
       "type": "structure"
     }
   ],

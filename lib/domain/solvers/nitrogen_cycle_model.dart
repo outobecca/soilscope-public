@@ -47,12 +47,16 @@ class NitrogenCycleModel {
     double nh4Imm = 0.0;
     double no3Imm = 0.0;
     if (layer.cnRatio > ModelConfig.of('immobilizationCnThreshold')) {
-      // Microbes scavenge mineral N when labile carbon is abundant but N is scarce
+      // Microbes scavenge mineral N when labile carbon is abundant but N is scarce,
+      // bounded by both labile-C N demand and stoichiometric biomass N capacity
+      // (microbial C:N cannot collapse below ~60% of microbialTargetCN).
       final double kImm = ModelConfig.of('nitrogenCycle.kImm');
-      final double targetN = ((labileCMgKg * cue) / microbialTargetCN).clamp(
-        0.0,
-        500.0,
-      );
+      final double carbonDemandN = (labileCMgKg * cue) / microbialTargetCN;
+      final double biomassCapacityN =
+          (layer.microbialBiomass / math.max(1.0, microbialTargetCN)) * 1.5;
+      final double targetN = math
+          .min(carbonDemandN, biomassCapacityN)
+          .clamp(0.0, 500.0);
       if (micN < targetN) {
         nImmobilized = (kImm * (targetN - micN) * fTemp * dt).clamp(
           0.0,
