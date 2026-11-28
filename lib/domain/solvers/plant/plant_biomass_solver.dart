@@ -134,17 +134,22 @@ class PlantBiomassSolver {
         co2Concentration ?? SimulationConstants.atmCO2Default; // mol/m³
     final double tK = tCelsius + 273.15;
 
-    // Nutrient & toxicity scaling of biochemical capacity (Rubisco scales with N/P)
-    final double biochemCapacity = (nutrientStress * toxicityFactor).clamp(
-      0.1,
-      1.0,
-    );
+    // Nutrient, toxicity, and non-stomatal drought scaling of biochemical capacity
+    // (Flexas & Medrano 2002): severe wilting shuts down mesophyll carboxylation.
+    final double clampedWaterStress = waterStress.clamp(0.0, 1.0);
+    final double droughtBiochemFactor =
+        (1.0 - clampedWaterStress * clampedWaterStress).clamp(0.0, 1.0);
+    final double biochemCapacity =
+        (nutrientStress * toxicityFactor).clamp(0.1, 1.0) *
+        droughtBiochemFactor;
     final double vcmax =
         _temperatureResponseSimple(vcmax25, haVcmax, tK) * biochemCapacity;
     final double jmax =
         _temperatureResponsePeaked(jmax25, haJmax, hdJmax, dsJmax, tK) *
         biochemCapacity;
-    final double rd = _temperatureResponseSimple(rd25, haRd, tK);
+    final double rd =
+        _temperatureResponseSimple(rd25, haRd, tK) *
+        (0.25 + 0.75 * droughtBiochemFactor);
     final double kc = _temperatureResponseSimple(kc25, haKc, tK);
     final double ko = _temperatureResponseSimple(ko25, haKo, tK);
     final double gammastar = _temperatureResponseSimple(
@@ -156,12 +161,17 @@ class PlantBiomassSolver {
     // Convert CO2 concentration to µmol mol⁻¹ (ppm); 0.017 mol/m³ at STP ≈ 415 ppm
     final double ca = co2 * 1000000.0 / 41.0;
 
-    // Couple internal CO2 (Ci) to current-step stomatal conductance gs [mol H2O m⁻² s⁻¹]
+    // Couple internal CO2 (Ci) to current-step stomatal conductance gs [mol H2O m⁻² s⁻¹].
+    // Cuticular water conductance (~0.015-0.02 mol/m²/s) does not admit CO2, so
+    // wilted leaves with closed stomata have zero stomatal CO2 uptake.
     final double gs = (stomatalConductance ?? plant.stomatalConductance).clamp(
-      0.005,
+      0.0,
       1.0,
     );
-    final double gsNorm = (gs / 0.4).clamp(0.0, 1.0);
+    final double gsCo2 = clampedWaterStress >= 0.95
+        ? 0.0
+        : math.max(0.0, gs - 0.015 * clampedWaterStress);
+    final double gsNorm = (gsCo2 / 0.4).clamp(0.0, 1.0);
     final double ciCaRatio = 0.25 + 0.55 * math.pow(gsNorm, 0.45);
     final double ci = ca * ciCaRatio;
 
@@ -170,9 +180,10 @@ class PlantBiomassSolver {
     final double j = _calculateJ(par, jmax);
     final double aj = j * (ci - gammastar) / (4.0 * ci + 8.0 * gammastar);
 
-    // Biochemical net assimilation, capped by stomatal CO2 supply (gs / 1.6) * (Ca - Ci)
-    final double anBiochem = math.min(ac, aj) - rd;
-    final double diffusiveLimit = (gs / 1.6) * math.max(0.0, ca - ci);
+    // Biochemical daytime net assimilation (FvCB). Nighttime tissue respiration
+    // is handled solely by maintenanceResp below to avoid double-counting dark Rd.
+    final double anBiochem = par > 1.0 ? math.min(ac, aj) - rd : 0.0;
+    final double diffusiveLimit = (gsCo2 / 1.6) * math.max(0.0, ca - ci);
     final double anLeaf = anBiochem > 0.0
         ? math.min(anBiochem, diffusiveLimit)
         : anBiochem;

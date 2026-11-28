@@ -134,13 +134,15 @@ class NitrogenCycleModel {
       ModelConfig.of('nitrateMax'),
     );
 
-    // N2O stoichiometry:
+    // N2O & CO2 stoichiometry:
     // nDenitrified [mg N/kg] * rho [kg/m³] * 1e-3 [g/mg] = g N / m³ bulk soil.
     // 28.014 g N per mol N2O; ~25% of denitrified N emitted as N2O (rest N2).
-    // Divide by air-filled porosity eps to obtain soil-air concentration [mol N2O/m³ air].
+    // Denitrification also oxidizes labile C -> CO2 (cOxidizedKgM3 * 1000 / 12.011 mol/m³ bulk).
     final double epsGas = airFilledPorosity.clamp(0.01, 1.0);
     final double n2oProduced =
         ((nDenitrified * rho * 1e-3) / 28.014) * 0.25 / epsGas;
+    final double denitCo2Produced =
+        ((cOxidizedKgM3 * 1000.0) / 12.011) / epsGas;
 
     return layer.copyWith(
       organicNitrogen: newPomN,
@@ -154,6 +156,7 @@ class NitrogenCycleModel {
         0.0,
         ModelConfig.of('nitrousOxideMax'),
       ),
+      co2Content: (layer.co2Content + denitCo2Produced).clamp(0.0, 5.0),
       labileCarbon: newLabileC,
       particulateOrganicMatter: newLabileC,
       organicCarbon: newLabileC + layer.mineralAssociatedOrganicMatter,

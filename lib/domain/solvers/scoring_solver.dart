@@ -1,10 +1,15 @@
+import 'dart:math' as math;
 import '../models/biophysical_state.dart';
 import '../models/scenario.dart';
 import '../models/sustainability_score.dart';
 
 class ScoringSolver {
   /// Calculates real-time sustainability scores based on the entire SPAC state.
-  static SustainabilityScore solve(BiophysicalState state, double dt) {
+  static SustainabilityScore solve(
+    BiophysicalState state,
+    double dt, {
+    double nitrateLeachedGm2 = 0.0,
+  }) {
     final layers = state.profile.layers;
     final double totalThickness = layers.fold(
       0.0,
@@ -86,8 +91,16 @@ class ScoringSolver {
         : biodiversityWeighted.clamp(0.0, 1.0);
 
     // 4. Environmental Impact [0..1] (0 = clean, 1 = high leaching + GHG pressure)
+    final double cumulativeLeached =
+        (state.score.cumulativeNitrateLeached + math.max(0.0, nitrateLeachedGm2))
+            .clamp(0.0, 1e6);
     final double deepNo3 = layers.isEmpty ? 0.0 : layers.last.nitrateContent;
-    final double leachingRisk = (deepNo3 / 50.0).clamp(0.0, 1.0);
+    final double deepConcRisk = (deepNo3 / 50.0).clamp(0.0, 1.0);
+    final double cumulativeLeachRisk = (cumulativeLeached / 25.0).clamp(
+      0.0,
+      1.0,
+    );
+    final double leachingRisk = math.max(deepConcRisk, cumulativeLeachRisk);
     final double envImpact = (leachingRisk * 0.6 + ghgRisk * 0.4).clamp(
       0.0,
       1.0,
@@ -96,6 +109,7 @@ class ScoringSolver {
     final metrics = _ObjectiveMetrics.fromState(
       state,
       soilHealthScore: soilHealthScore,
+      cumulativeNitrateLeached: cumulativeLeached,
     );
 
     return state.score.copyWith(
@@ -104,6 +118,7 @@ class ScoringSolver {
       carbonScore: carbonScore,
       biodiversityScore: biodiversityScore,
       environmentalImpact: envImpact,
+      cumulativeNitrateLeached: cumulativeLeached,
       metObjectiveIds: _evaluateObjectives(state, metrics),
     );
   }
@@ -140,8 +155,17 @@ class ScoringSolver {
       case 'carbon':
         return metrics.totalStableCarbon >= objective.targetValue;
       case 'pollution':
-        // Pollution objectives are upper bounds: lower is better.
-        return metrics.deepestNitrate < objective.targetValue;
+        // Leaching-protection scenario objectives require surviving at least
+        // 24 simulated hours while keeping cumulative bottom-boundary NO3-N
+        // loss below the target budget [g N/m²] and avoiding a deep plume.
+        if (objective.id.toLowerCase().contains('protect')) {
+          return metrics.timeElapsed >= 86400.0 &&
+              metrics.cumulativeNitrateLeached <= objective.targetValue &&
+              metrics.deepestNitrate < 35.0;
+        }
+        // Generic pollution upper bound on deepest-layer nitrate [mg/kg]
+        return metrics.deepestNitrate < objective.targetValue &&
+            metrics.cumulativeNitrateLeached <= objective.targetValue;
       case 'structure':
         final id = objective.id.toLowerCase();
         if (id.contains('eh') ||
@@ -160,6 +184,8 @@ class _ObjectiveMetrics {
   final double totalBiomass;
   final double totalStableCarbon;
   final double deepestNitrate;
+  final double cumulativeNitrateLeached;
+  final double timeElapsed;
   final double meanRedoxPotential;
   final double soilHealthPercent;
 
@@ -167,6 +193,8 @@ class _ObjectiveMetrics {
     required this.totalBiomass,
     required this.totalStableCarbon,
     required this.deepestNitrate,
+    required this.cumulativeNitrateLeached,
+    required this.timeElapsed,
     required this.meanRedoxPotential,
     required this.soilHealthPercent,
   });
@@ -174,18 +202,18 @@ class _ObjectiveMetrics {
   factory _ObjectiveMetrics.fromState(
     BiophysicalState state, {
     required double soilHealthScore,
+    required double cumulativeNitrateLeached,
   }) {
     final layers = state.profile.layers;
     final totalBiomass = state.plants.fold<double>(
       0,
       (sum, plant) => sum + plant.totalBiomass,
     );
-    // Stable carbon is the mineral-associated pool, not total organic carbon;
-    // the "build stable carbon" objective should not be satisfied merely by
-    // starting with fresh residues in the profile.
+    // Thickness-weighted stable carbon stock [kg C/m²] in MAOM, consistent
+    // with carbonScore's areal SOC stock basis.
     final totalStableCarbon = layers.fold<double>(
       0,
-      (sum, layer) => sum + layer.mineralAssociatedOrganicMatter,
+      (sum, layer) => sum + layer.mineralAssociatedOrganicMatter * layer.thickness,
     );
     final deepestNitrate = layers.isEmpty ? 0.0 : layers.last.nitrateContent;
     final meanRedox = layers.isEmpty
@@ -197,6 +225,8 @@ class _ObjectiveMetrics {
       totalBiomass: totalBiomass,
       totalStableCarbon: totalStableCarbon,
       deepestNitrate: deepestNitrate,
+      cumulativeNitrateLeached: cumulativeNitrateLeached,
+      timeElapsed: state.timeElapsed,
       meanRedoxPotential: meanRedox,
       soilHealthPercent: soilHealthScore * 100.0,
     );

@@ -21,17 +21,20 @@ class SimulationActions {
 
       // Tillage effects:
       // 1. Aeration (Oxygen increase)
-      // 2. Porosity increase (temporary)
+      // 2. Porosity & macropore conductivity increase (fracturing plow pan)
       // 3. Bulk density decrease (clamped to physical agricultural soil range)
-      // 4. Aggregate stability decrease & mechanical disturbance flag
+      // 4. Aggregate stability decrease & episodic disturbance pulse (recovers
+      //    biologically over ~20 days when isCultivated is false)
+      final double newKsat = (l.kSat * 3.0).clamp(1.0e-9, 1.0e-3);
       layers[i] = l.copyWith(
         oxygenContent: math.min(10.0, l.oxygenContent * 1.5),
         porosity: newPorosity,
         waterContent: math.min(l.waterContent, newPorosity),
         bulkDensity: newBulkDensity,
+        kSat: newKsat,
         aggregateStability: math.max(0.1, l.aggregateStability * 0.95),
         redoxPotential: math.min(600.0, l.redoxPotential + 50.0),
-        isCultivated: true,
+        isCultivated: false,
         cultivationDisturbance: 1.0,
       );
     }

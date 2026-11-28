@@ -95,8 +95,12 @@ class BiophysicsUtils {
   /// Returns Se (Effective saturation) [0..1]
   static double calculateSe(double psi, double alpha, double n) {
     if (psi >= 0) return 1.0;
-    final m = 1 - 1 / n;
-    return math.pow(1 + math.pow(alpha * psi.abs(), n), -m).toDouble();
+    final double safeN = math.max(1.01, n);
+    final double safeAlpha = math.max(1e-6, alpha);
+    final double m = 1.0 - 1.0 / safeN;
+    final double term = 1.0 + math.pow(safeAlpha * psi.abs(), safeN);
+    if (!term.isFinite) return 0.0;
+    return math.pow(term, -m).toDouble().clamp(0.0, 1.0);
   }
 
   /// van Genuchten (1980) model to get pressure head ψ from volumetric water
@@ -113,23 +117,31 @@ class BiophysicsUtils {
     double n, {
     double? previousTheta,
   }) {
+    if (thetaS <= thetaR + 1e-6) return 0.0;
     if (theta >= thetaS) return 0.0;
     if (theta <= thetaR) return -1000.0;
 
-    double effectiveAlpha = alpha;
+    final double safeAlpha = math.max(1e-6, alpha);
+    final double safeN = math.max(1.01, n);
+    double effectiveAlpha = safeAlpha;
     if (previousTheta != null &&
         previousTheta > 0.0 &&
         theta > previousTheta + 1e-5) {
-      effectiveAlpha = alpha * 2.0; // Wetting curve proxy
+      effectiveAlpha = safeAlpha * 2.0; // Wetting curve proxy
     }
 
-    final se = (theta - thetaR) / (thetaS - thetaR);
-    final m = 1 - 1 / n;
+    final double se = ((theta - thetaR) / (thetaS - thetaR)).clamp(1e-4, 1.0);
+    final double m = 1.0 - 1.0 / safeN;
+    // Guard against overflow when n is close to 1 (clay) and soil is very dry.
+    final double logPow = (-1.0 / m) * math.log(se);
+    if (logPow > 500.0) return -1.0e4;
 
-    final val = math.pow(se, -1 / m) - 1;
-    if (val <= 0) return 0.0;
+    final double val = math.exp(logPow) - 1.0;
+    if (val <= 0.0 || !val.isFinite) return 0.0;
 
-    return -(1 / effectiveAlpha) * math.pow(val, 1 / n);
+    final double rawPsi = -(1.0 / effectiveAlpha) * math.pow(val, 1.0 / safeN);
+    if (!rawPsi.isFinite) return -1.0e4;
+    return rawPsi.clamp(-1.0e4, 0.0);
   }
 
   /// Calculates volumetric water content (theta) from Se
@@ -142,10 +154,12 @@ class BiophysicsUtils {
     if (se >= 1.0) return kSat;
     if (se <= 0.0) return 0.0;
 
-    final m = 1 - 1 / n;
-    final inner = 1 - math.pow(se, 1 / m);
-    final term = 1 - math.pow(inner, m);
-    return kSat * math.pow(se, l) * math.pow(term, 2);
+    final double safeN = math.max(1.01, n);
+    final double m = 1.0 - 1.0 / safeN;
+    final double inner = (1.0 - math.pow(se, 1.0 / m)).clamp(0.0, 1.0);
+    final double term = 1.0 - math.pow(inner, m);
+    final double k = kSat * math.pow(se, l) * math.pow(term, 2.0);
+    return k.isFinite ? k.clamp(0.0, math.max(0.0, kSat)) : 0.0;
   }
 
   /// Determines USDA Soil Texture class based on sand, silt, and clay fractions [0..1]
@@ -173,7 +187,6 @@ class BiophysicsUtils {
     } else if (c >= 20 && c < 27) {
       if (s > 45) return SoilTexture.sandyClayLoam; // Small region
       if (si > 50) return SoilTexture.siltLoam;
-      if (s > 52) return SoilTexture.sandyLoam;
       return SoilTexture.loam;
     } else {
       // c < 20

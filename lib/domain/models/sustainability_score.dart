@@ -11,6 +11,7 @@ abstract class SustainabilityScore with _$SustainabilityScore {
     @Default(0.0) double biodiversityScore,
     @Default(0.0) double environmentalImpact,
     @Default(0.0) double totalSoilHealth,
+    @Default(0.0) double cumulativeNitrateLeached, // g N / m² lost below root zone
     @Default([]) List<String> metObjectiveIds,
   }) = _SustainabilityScore;
 

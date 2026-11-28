@@ -8,6 +8,18 @@ import '../../../core/model_config.dart';
 
 /// Logic for plant root system growth, branching and spatial distribution.
 class RootArchitectureSolver {
+  /// Assigns each depth [z] to a unique soil horizon, using half-open intervals
+  /// `[depth, depth + thickness)` for upper horizons and a closed lower bound
+  /// only for the deepest horizon so nodes on a boundary are never counted twice.
+  static bool isNodeInLayer(
+    double z,
+    SoilLayer layer, {
+    required bool isLastLayer,
+  }) {
+    final double bottom = layer.depth + layer.thickness;
+    return z >= layer.depth && (isLastLayer ? z <= bottom : z < bottom);
+  }
+
   /// Calculates weights for each soil layer based on root density and water availability.
   static (List<double>, double) calculateLayerWeights(
     Plant plant,
@@ -18,18 +30,14 @@ class RootArchitectureSolver {
 
     for (int i = 0; i < profile.layers.length; i++) {
       final layer = profile.layers[i];
+      final bool isLast = i == profile.layers.length - 1;
       int nodesInLayer = plant.rootSystem
-          .where(
-            (node) =>
-                node.z >= layer.depth &&
-                node.z <= layer.depth + layer.thickness,
-          )
+          .where((node) => isNodeInLayer(node.z, layer, isLastLayer: isLast))
           .length;
 
-      final waterAvailability =
-          ((layer.waterContent - layer.thetaR) /
-                  (layer.porosity - layer.thetaR))
-              .clamp(0.0, 1.0);
+      final double waterSpan = math.max(1e-6, layer.porosity - layer.thetaR);
+      final waterAvailability = ((layer.waterContent - layer.thetaR) / waterSpan)
+          .clamp(0.0, 1.0);
 
       weights[i] = nodesInLayer * waterAvailability;
       totalWeight += weights[i];
@@ -62,11 +70,12 @@ class RootArchitectureSolver {
       );
     }
 
-    // Deterministic seeded RNG so replays and validation runs are reproducible.
+    // Deterministic seeded RNG at 1-second resolution so replays are
+    // reproducible while live 2s ticks do not repeat identical seeds.
     final int seed =
         plant.id.hashCode ^
         (plant.rootSystem.length * 31) ^
-        (plant.age * 10000).round();
+        (plant.age * 86400.0).round();
     final rand = math.Random(seed);
 
     final double profileMaxDepth = profile.layers.isEmpty
@@ -76,8 +85,10 @@ class RootArchitectureSolver {
             profile.layers.last.depth + profile.layers.last.thickness - 0.015,
           );
 
-    // dt-scaled stochastic branching and extension (calibrated to 1800s reference step)
-    final double stepTriggerProb = 1.0 - math.exp(-0.18 * (dt / 1800.0));
+    // dt-scaled stochastic branching and extension modulated by growth vigor
+    final double vigorScale = (actualGrowthRate / 1.0e-7).clamp(0.25, 1.5);
+    final double stepTriggerProb =
+        1.0 - math.exp(-0.18 * vigorScale * (dt / 1800.0));
     if (newRoots.length < SimulationConstants.maxRootsPerPlant &&
         actualGrowthRate > 1e-9 &&
         rand.nextDouble() < stepTriggerProb) {
@@ -101,9 +112,17 @@ class RootArchitectureSolver {
 
         // 1. HIERARCHICAL PROFILE: Calculate factors based on depth
         final depthFactor = (tip.z / profileMaxDepth).clamp(0.0, 1.0);
-        final layerIdx = profile.layers.indexWhere(
-          (l) => tip.z >= l.depth && tip.z <= l.depth + l.thickness,
-        );
+        int layerIdx = -1;
+        for (int li = 0; li < profile.layers.length; li++) {
+          if (isNodeInLayer(
+            tip.z,
+            profile.layers[li],
+            isLastLayer: li == profile.layers.length - 1,
+          )) {
+            layerIdx = li;
+            break;
+          }
+        }
         final penetrationFactor = layerIdx == -1
             ? 1.0
             : profile.layers[layerIdx].rootGrowthFactor;
@@ -150,8 +169,16 @@ class RootArchitectureSolver {
             }
           }
 
-          double steeringForceX = 0.0;
-          double steeringForceZ = 0.0;
+          // Default to the base geotropic vector when a tip lies outside layer bounds.
+          double steeringForceX = baseDX;
+          double steeringForceZ = math.max(0.1, baseDZ);
+          final double defaultLen = math.sqrt(
+            steeringForceX * steeringForceX + steeringForceZ * steeringForceZ,
+          );
+          if (defaultLen > 0) {
+            steeringForceX /= defaultLen;
+            steeringForceZ /= defaultLen;
+          }
 
           if (layerIdx != -1) {
             final currentLayer = profile.layers[layerIdx];

@@ -33,6 +33,8 @@ class PlantSolver {
     double relativeHumidity = 0.5,
     double? solarRadiation,
     double mycorrhizaColonization = 0.0,
+    double mycorrhizalNUptake = 0.0,
+    double mycorrhizalPUptake = 0.0,
   }) {
     final double co2 = atmCO2 ?? SimulationConstants.atmCO2Default;
     final double maxSubStep = ModelConfig.of('plant.maxSubStep'); // 30 mins
@@ -52,6 +54,8 @@ class PlantSolver {
         relativeHumidity: relativeHumidity,
         solarRadiation: solarRadiation,
         mycorrhizaColonization: mycorrhizaColonization,
+        mycorrhizalNUptake: mycorrhizalNUptake,
+        mycorrhizalPUptake: mycorrhizalPUptake,
       );
       currentPlant = nextPlant;
       currentLayers = nextLayers;
@@ -68,6 +72,8 @@ class PlantSolver {
     double relativeHumidity = 0.5,
     double? solarRadiation,
     double mycorrhizaColonization = 0.0,
+    double mycorrhizalNUptake = 0.0,
+    double mycorrhizalPUptake = 0.0,
   }) {
     final double co2 = atmCO2 ?? SimulationConstants.atmCO2Default;
     // 1. Calculate root layer weights for water/nutrient distribution
@@ -118,6 +124,8 @@ class PlantSolver {
       spacResult.transpiration,
       dt,
       mycorrhizaColonization: mycorrhizaColonization,
+      mycorrhizalNUptake: mycorrhizalNUptake,
+      mycorrhizalPUptake: mycorrhizalPUptake,
     );
     final combinedNutrientStress = math.min(nStress, pStress);
     final toxicity = PlantNutrientUptakeSolver.calculateToxicityFactor(
@@ -246,14 +254,20 @@ class PlantSolver {
         buffer.calcium[i] += flowRate * layer.solutionCalcium;
         buffer.magnesium[i] += flowRate * layer.solutionMagnesium;
 
-        // Root exudation [kg C / (m³·s)] weighted by layer root fraction
-        buffer.carbonSource[i] +=
-            weight *
+        // Root exudation [kg C / (m³·s)] scaled to living root carbon stock
+        // (~0.45 mg C / mg dry mass) and daytime stomatal/photosynthetic vigor
+        // so seedlings are not bankrupted under cloudy or hypoxic conditions.
+        final double rootCarbonKg = plant.rootBiomass * 0.45e-6;
+        final double activityFactor =
+            (plant.stomatalConductance / 0.2).clamp(0.05, 1.5);
+        final double exudationRateKgPerSec =
+            rootCarbonKg *
             exudationFraction *
             stressFactor *
-            1e-7 *
-            plant.lai /
-            layer.thickness;
+            activityFactor *
+            (0.10 / 86400.0);
+        buffer.carbonSource[i] +=
+            weight * exudationRateKgPerSec / layer.thickness;
       }
     }
   }

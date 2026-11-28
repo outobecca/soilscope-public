@@ -5,6 +5,7 @@ import '../models/plant.dart';
 import '../../core/simulation_constants.dart';
 import '../../core/biophysics_utils.dart';
 import '../../core/model_config.dart';
+import 'plant/root_architecture_solver.dart';
 
 class GasSolver {
   // Diffusion constants in air (m^2/s)
@@ -54,7 +55,12 @@ class GasSolver {
 
       // 1. Respiration and anaerobic trace-gas step
       for (int i = 0; i < n; i++) {
-        stepLayers[i] = _solveRespiration(stepLayers[i], actualDt, plants);
+        stepLayers[i] = _solveRespiration(
+          stepLayers[i],
+          actualDt,
+          plants,
+          isLastLayer: i == n - 1,
+        );
       }
 
       // 2. Diffusion step (O2, CO2, N2O, CH4)
@@ -72,13 +78,15 @@ class GasSolver {
   static SoilLayer _solveRespiration(
     SoilLayer layer,
     double dt,
-    List<Plant> plants,
-  ) {
+    List<Plant> plants, {
+    required bool isLastLayer,
+  }) {
     // Environmental factors
     final double fTemp = BiophysicsUtils.q10Factor(layer.temperature);
     final double airFilledPorosity = (layer.porosity - layer.waterContent)
         .clamp(0.0, 1.0);
     final double epsGas = airFilledPorosity.clamp(0.01, 1.0);
+    final double rho = math.max(1.0, layer.bulkDensity);
     // fWater: substrate diffusion is severely limited only in near-saturated soils
     // (air-filled porosity < 2%); uses AFP threshold rather than full WFPS curve
     // because the O2-limitation term separately captures waterlogging effects.
@@ -87,14 +95,28 @@ class GasSolver {
         ? 1.0
         : (airFilledPorosity / 0.02);
 
-    // a. Microbial Respiration (mol / m³ bulk soil -> divided by epsGas for soil-air concentration)
+    // a. Basal Microbial Maintenance Respiration (strictly carbon-conserving).
+    // Growth respiration from POM decomposition is handled separately in
+    // MicrobialEnzymesSolver; here basal maintenance consumes biomass/POM C
+    // stoichiometrically (1 mol C = 12.011 g C) and caps at available C & O2.
     final double kMic = ModelConfig.of('gas.kMic');
+    final double micMin = ModelConfig.of('microbialBiomassMin');
     final double micActivity =
         fTemp *
         fWater *
         (layer.oxygenContent / BiophysicsUtils.atmO2Saturation).clamp(0.0, 1.0);
-    final double respMicAir =
-        (kMic * layer.microbialBiomass * micActivity * dt) / epsGas;
+    final double desiredMicMolBulk = kMic * layer.microbialBiomass * micActivity * dt;
+    // Available respirable C from microbial biomass above floor [mol C / m³ bulk]
+    final double availMicCMgKg = math.max(0.0, layer.microbialBiomass - micMin);
+    final double availMicMolBulk = (availMicCMgKg * rho * 1e-3) / 12.011;
+    final double actualMicMolBulk = math.min(
+      desiredMicMolBulk,
+      math.min(availMicMolBulk, layer.oxygenContent * epsGas * 0.5),
+    );
+    final double respMicAir = actualMicMolBulk / epsGas;
+    final double micCLossMgKg = (actualMicMolBulk * 12.011 * 1e3) / rho;
+    final double newMicrobialBiomass = (layer.microbialBiomass - micCLossMgKg)
+        .clamp(micMin, ModelConfig.of('microbialBiomassMax'));
 
     // b. Combined Root Respiration from all plants (mol / m² -> divided by thickness * epsGas)
     double totalRespRootM2 = 0.0;
@@ -103,7 +125,11 @@ class GasSolver {
     for (final plant in plants) {
       int rootNodes = plant.rootSystem
           .where(
-            (n) => n.z >= layer.depth && n.z <= layer.depth + layer.thickness,
+            (n) => RootArchitectureSolver.isNodeInLayer(
+              n.z,
+              layer,
+              isLastLayer: isLastLayer,
+            ),
           )
           .length;
 
@@ -120,28 +146,51 @@ class GasSolver {
     final double respRootAir = totalRespRootM2 / (layer.thickness * epsGas);
     final double totalResp = respMicAir + respRootAir;
 
-    // c. Anaerobic Methanogenesis (CH4 production below Eh < -150 mV) & aerobic CH4 oxidation
+    double o2AfterResp = (layer.oxygenContent - totalResp).clamp(0.0, 10.0);
+    double co2AfterResp = layer.co2Content + totalResp;
+    final double pomStart = layer.particulateOrganicMatter > 0.0
+        ? layer.particulateOrganicMatter
+        : layer.labileCarbon;
+    double newPom = pomStart;
+
+    // c. Anaerobic Methanogenesis (2 CH2O -> CH4 + CO2 below Eh < -150 mV)
+    //    & Aerobic Methanotrophy (CH4 + 2 O2 -> CO2 + 2 H2O)
     double ch4 = layer.methaneContent;
-    if (layer.redoxPotential < -150.0) {
+    if (layer.redoxPotential < -150.0 && pomStart > 0.0) {
       final double methanogenesisIntensity =
           ((-150.0 - layer.redoxPotential) / 150.0).clamp(0.0, 1.0);
-      final double cFactor = (layer.labileCarbon / (1.0 + layer.labileCarbon))
-          .clamp(0.05, 1.0);
-      ch4 += (2.0e-7 * fTemp * methanogenesisIntensity * cFactor * dt) / epsGas;
-    } else if (ch4 > 0.0 && layer.oxygenContent > 1.0) {
-      // Aerobic methanotrophy oxidizes CH4 back to CO2.
+      final double cFactor = (pomStart / (1.0 + pomStart)).clamp(0.05, 1.0);
+      final double desiredCh4Air =
+          (2.0e-7 * fTemp * methanogenesisIntensity * cFactor * dt) / epsGas;
+      // 2 mol C consumed per 1 mol CH4 + 1 mol CO2 produced
+      final double cNeededKgM3 = desiredCh4Air * epsGas * 2.0 * 12.011e-3;
+      final double cUsedKgM3 = cNeededKgM3.clamp(0.0, pomStart * 0.5);
+      final double actualCh4Air = cUsedKgM3 / (epsGas * 2.0 * 12.011e-3);
+      ch4 += actualCh4Air;
+      co2AfterResp += actualCh4Air;
+      newPom = (pomStart - cUsedKgM3).clamp(
+        0.0,
+        ModelConfig.of('particulateOrganicMatterMax'),
+      );
+    } else if (ch4 > 0.0 && o2AfterResp > 1.0) {
+      // Aerobic methanotrophy: CH4 + 2 O2 -> CO2 + 2 H2O
       final double oxFrac =
-          (layer.oxygenContent / BiophysicsUtils.atmO2Saturation).clamp(
-            0.0,
-            1.0,
-          );
-      final double ch4Oxidized = ch4 * (1.0 - math.exp(-5.0e-5 * fTemp * oxFrac * dt));
+          (o2AfterResp / BiophysicsUtils.atmO2Saturation).clamp(0.0, 1.0);
+      final double desiredOx =
+          ch4 * (1.0 - math.exp(-5.0e-5 * fTemp * oxFrac * dt));
+      final double ch4Oxidized = math.min(desiredOx, o2AfterResp * 0.5);
       ch4 -= ch4Oxidized;
+      o2AfterResp = (o2AfterResp - 2.0 * ch4Oxidized).clamp(0.0, 10.0);
+      co2AfterResp += ch4Oxidized;
     }
 
     return layer.copyWith(
-      oxygenContent: (layer.oxygenContent - totalResp).clamp(0.0, 10.0),
-      co2Content: (layer.co2Content + totalResp).clamp(0.0, 5.0),
+      microbialBiomass: newMicrobialBiomass,
+      particulateOrganicMatter: newPom,
+      labileCarbon: newPom,
+      organicCarbon: newPom + layer.mineralAssociatedOrganicMatter,
+      oxygenContent: o2AfterResp.clamp(0.0, 10.0),
+      co2Content: co2AfterResp.clamp(0.0, 5.0),
       methaneContent: ch4.clamp(0.0, 5.0),
     );
   }

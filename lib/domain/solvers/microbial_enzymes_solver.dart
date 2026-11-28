@@ -4,6 +4,7 @@ import '../models/soil_profile.dart';
 import '../../core/simulation_constants.dart';
 import '../../core/biophysics_utils.dart';
 import '../../core/model_config.dart';
+import 'nitrogen_cycle_model.dart';
 
 /// Microbial Enzyme Kinetics Solver
 ///
@@ -226,12 +227,9 @@ class MicrobialEnzymesSolver {
         layer.microbialNitrogen * deathRate * fTemp * dtSeconds;
 
     // ============ UPDATE POOLS ============
-    // NH4+ gains from urease and protease
-    final double nh4Gain =
+    // NH4+ gross mineralization from urease and protease
+    final double nh4GrossGain =
         ureaseResult.nh4Produced + proteaseResult.nh4Produced;
-
-    // PO4 gains from phosphatase
-    final double po4Gain = phosphataseResult.po4Produced;
 
     // Organic N net change (losses to mineralization, returns from microbial turnover)
     final double orgNLoss =
@@ -240,20 +238,50 @@ class MicrobialEnzymesSolver {
     // POM C losses from cellulase [mg C/kg]
     final double pomLossMgKg = cellulaseResult.substrateConsumed;
 
-    // Microbial biomass gains from C assimilation (CUE ~ 0.35) in [mg C/kg]
+    // PO4 biochemical mineralization bounded by organic P released alongside
+    // actual POM turnover (McGill & Cole 1981; prevents infinite P creation).
+    final double po4Gain = math.min(
+      phosphataseResult.po4Produced,
+      pomLossMgKg * 0.015,
+    );
+
+    // Microbial biomass gains from C assimilation (CUE ~ 0.35) in [mg C/kg],
+    // stoichiometrically coupled to microbial N assimilation (target C:N).
     final double cueEnzyme = ModelConfig.of('microbialEnzymes.cueEnzyme');
-    final double biomassGain = pomLossMgKg * cueEnzyme;
+    final double targetCn = math.max(1.0, NitrogenCycleModel.microbialTargetCN);
+    final double desiredBiomassGain = pomLossMgKg * cueEnzyme;
+    final double desiredNAssim = desiredBiomassGain / targetCn;
+
+    final double availNh4Pool = layer.ammoniumContent + nh4GrossGain;
+    final double availNo3Pool = layer.nitrateContent;
+    final double maxNAssim = (availNh4Pool + availNo3Pool) * 0.5;
+    final double actualNAssim = desiredNAssim.clamp(0.0, maxNAssim);
+    final double biomassGain = math.min(
+      desiredBiomassGain,
+      actualNAssim * targetCn,
+    );
+
+    // Deduct assimilated N from freshly mineralized NH4+ first, then bulk NH4+/NO3-
+    final double nh4FromAssim = math.min(actualNAssim, availNh4Pool);
+    final double no3FromAssim = math.min(
+      math.max(0.0, actualNAssim - nh4FromAssim),
+      availNo3Pool,
+    );
 
     final double newMicrobialBiomass =
         (layer.microbialBiomass + biomassGain - microbialDeathC).clamp(
           ModelConfig.of('microbialBiomassMin'),
           ModelConfig.of('microbialBiomassMax'),
         );
-    final double newMicrobialN = (layer.microbialNitrogen - microbialDeathN)
-        .clamp(0.0, ModelConfig.of('microbialNitrogenMax'));
+    final double newMicrobialN =
+        (layer.microbialNitrogen + actualNAssim - microbialDeathN).clamp(
+          0.0,
+          ModelConfig.of('microbialNitrogenMax'),
+        );
 
-    // Route respired C (1 - CUE) into soil-air CO2 and deduct matching O2 [mol/m³ air]
-    final double respiredCMgKg = pomLossMgKg * (1.0 - cueEnzyme);
+    // Route respired C (pomLoss - assimilated biomass, including overflow respiration)
+    // into soil-air CO2 and deduct matching O2 [mol/m³ air]
+    final double respiredCMgKg = math.max(0.0, pomLossMgKg - biomassGain);
     final double epsGas = (layer.porosity - layer.waterContent).clamp(
       0.01,
       1.0,
@@ -268,14 +296,19 @@ class MicrobialEnzymesSolver {
       0.0,
       ModelConfig.of('particulateOrganicMatterMax'),
     );
-    final double newNh4 = (layer.ammoniumContent + nh4Gain).clamp(
+    final double newNh4 = (availNh4Pool - nh4FromAssim).clamp(
       0.0,
       ModelConfig.of('ammoniumMax'),
+    );
+    final double newNo3 = (availNo3Pool - no3FromAssim).clamp(
+      0.0,
+      ModelConfig.of('nitrateMax'),
     );
 
     return layer.copyWith(
       ammoniumContent: newNh4,
-      nitrogenContent: newNh4 + layer.nitrateContent,
+      nitrateContent: newNo3,
+      nitrogenContent: newNh4 + newNo3,
       phosphateContent: (layer.phosphateContent + po4Gain).clamp(
         0.0,
         ModelConfig.of('phosphateMax'),
@@ -294,8 +327,9 @@ class MicrobialEnzymesSolver {
 
   // ============ ENZYME ACTIVITY CALCULATIONS ============
 
-  /// Michaelis-Menten with substrate inhibition
-  /// v = Vmax × [S] / (Km + [S] + [S]²/Ki)
+  /// Michaelis-Menten with mild high-concentration substrate feedback.
+  /// Solid-phase soil polymeric substrates saturate smoothly without collapsing
+  /// decomposition when organic amendments or straw are incorporated.
   static double _michaelisWithInhibition(
     double substrate,
     double vmax,
@@ -304,7 +338,7 @@ class MicrobialEnzymesSolver {
   ) {
     if (substrate <= 0) return 0.0;
 
-    final double ki = km * kiRatio;
+    final double ki = km * math.max(1.0, kiRatio) * 100.0;
     final double denominator = km + substrate + (substrate * substrate) / ki;
     return vmax * substrate / denominator;
   }
@@ -428,9 +462,8 @@ class MicrobialEnzymesSolver {
     return (po4Produced: consumed, substrateConsumed: consumed);
   }
 
-  /// Cellulase/β-glucosidase activity: POM (cellulose) → CO2 + microbial C
-  static ({double co2Produced, double substrateConsumed})
-  _calculateCellulaseActivity(
+  /// Cellulase/β-glucosidase activity: POM (cellulose) → labile C uptake
+  static ({double substrateConsumed}) _calculateCellulaseActivity(
     double pom,
     double ph,
     double fTemp,
@@ -457,10 +490,7 @@ class MicrobialEnzymesSolver {
       pom * 0.05,
     ); // Max 5% per step
 
-    // ~60% of C goes to CO2 (1 - CUE)
-    final double co2 = consumed * 0.6;
-
-    return (co2Produced: co2, substrateConsumed: consumed);
+    return (substrateConsumed: consumed);
   }
 
   /// Protease activity: Protein-N → Amino acids → NH4+

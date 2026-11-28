@@ -128,66 +128,82 @@ class ChemistrySolver {
 
   // ============ REDOX STATE CALCULATION ============
 
-  /// Calculates redox potential (Eh) using Terminal Electron Acceptor sequence.
-  /// Implements the "redox ladder" where different electron acceptors are consumed
-  /// in order of decreasing energy yield: O2 → NO3- → Mn(IV) → Fe(III) → SO4 → CO2
+  /// Calculates redox potential (Eh) using a smooth Terminal Electron Acceptor
+  /// sequence with kinetic relaxation (avoiding discontinuous 600 mV cliff jumps).
+  /// O2 → NO3- → Mn(IV) → Fe(III) → SO4 → CO2
   ///
   /// Reference: Stumm & Morgan (1996), Reddy & DeLaune (2008)
   static ({double eh, double pe, String dominantTEA, double fe2Plus})
   _calculateRedoxState(SoilLayer layer, double dt, double q10) {
-    // Current O2 content determines aerobic/anaerobic boundary
     final double o2Fraction =
         (layer.oxygenContent / BiophysicsUtils.atmO2Saturation).clamp(
           1e-6,
           1.0,
         );
+    final double no3Fraction = (layer.nitrateContent / 50.0).clamp(1e-6, 1.0);
+    final double afp = (layer.porosity - layer.waterContent).clamp(0.0, 1.0);
+    final double waterloggingFactor = 1.0 - (afp / 0.05).clamp(0.0, 1.0);
 
-    double pe;
-    String dominantTEA;
-    double fe2Plus = 0.0; // Ferrous iron concentration
+    // 4-electron O2/H2O Nernst slope is 0.25 * log10(pO2)
+    final double peAerobic = peO2 + 0.25 * math.log(o2Fraction) / math.ln10;
+    final double peSuboxic = peNO3 + 0.4 * math.log(no3Fraction) / math.ln10;
 
-    if (layer.oxygenContent > 1.5) {
-      // AEROBIC: O2 is the terminal electron acceptor (empirical soil Eh ~350-600 mV)
-      dominantTEA = 'O2';
-      pe = peO2 + 1.5 * math.log(o2Fraction) / math.ln10;
-    } else if (layer.nitrateContent > 1.0) {
-      // SUBOXIC: NO3- reduction (denitrification, Eh ~200-300 mV)
-      dominantTEA = 'NO3-';
-      final double no3Fraction = (layer.nitrateContent / 50.0).clamp(1e-6, 1.0);
-      pe = peNO3 + 0.4 * math.log(no3Fraction) / math.ln10;
+    double peAnaerobic;
+    String anaerobicTEA;
+    if (waterloggingFactor < 0.5) {
+      anaerobicTEA = 'MnO2';
+      peAnaerobic = peMnO2 - 2.0 * waterloggingFactor;
+    } else if (waterloggingFactor < 0.8) {
+      anaerobicTEA = 'Fe(III)';
+      peAnaerobic = peFeOH3 - 2.0 * (waterloggingFactor - 0.5);
     } else {
-      // ANAEROBIC: O2 and NO3 depleted, sequential TEA reduction
-      final double afp = (layer.porosity - layer.waterContent).clamp(0.0, 1.0);
-      final double waterloggingFactor = 1.0 - (afp / 0.05).clamp(0.0, 1.0);
-
-      if (waterloggingFactor < 0.5) {
-        // Moderate anaerobic: Mn reduction
-        dominantTEA = 'MnO2';
-        pe = peMnO2 - 2.0 * waterloggingFactor;
-      } else if (waterloggingFactor < 0.8) {
-        // Strong anaerobic: Fe(III) reduction
-        dominantTEA = 'Fe(III)';
-        pe = peFeOH3 - 2.0 * (waterloggingFactor - 0.5);
-
-        // Calculate Fe2+ accumulation
-        final double feReductionRate = 1e-6 * q10 * waterloggingFactor;
-        fe2Plus = feReductionRate * dt; // Accumulates over time
+      if (layer.ec > 2.0) {
+        anaerobicTEA = 'SO4';
+        peAnaerobic = peSO4;
       } else {
-        // Severe anaerobic: Sulfate reduction or methanogenesis
-        if (layer.ec > 2.0) {
-          dominantTEA = 'SO4';
-          pe = peSO4;
-        } else {
-          dominantTEA = 'CH4';
-          pe = peCH4;
-        }
+        anaerobicTEA = 'CH4';
+        peAnaerobic = peCH4;
       }
     }
 
-    // Convert pe at pH 7 to Eh (mV) with Nernst pH correction (-59.16 mV per pH unit)
+    // Continuous blending across O2 and NO3 availability removes step cliffs
+    final double o2Weight = ((layer.oxygenContent - 0.5) / 1.5).clamp(0.0, 1.0);
+    final double no3Weight = ((layer.nitrateContent - 0.2) / 1.8).clamp(
+      0.0,
+      1.0,
+    );
+    final double pe =
+        o2Weight * peAerobic +
+        (1.0 - o2Weight) *
+            (no3Weight * peSuboxic + (1.0 - no3Weight) * peAnaerobic);
+
+    final String dominantTEA = o2Weight >= 0.5
+        ? 'O2'
+        : (no3Weight >= 0.5 ? 'NO3-' : anaerobicTEA);
+
+    // Steady dt-invariant Fe2+ reduction index active across both Fe(III) and
+    // deeper SO4/CH4 reducing regimes (where Fe(III) remains reduced).
+    final double fe2Plus =
+        (waterloggingFactor >= 0.5 && o2Weight < 0.5 && no3Weight < 0.5)
+        ? (1.0 - o2Weight) *
+              (1.0 - no3Weight) *
+              ((waterloggingFactor - 0.4) / 0.6).clamp(0.0, 1.0) *
+              0.5
+        : 0.0;
+
+    // Convert pe at pH 7 to target Eh (mV) with Nernst pH correction (-59.16 mV/pH)
     final double tempFactor = layer.temperature / 298.15;
-    double eh = (pe - (layer.ph - 7.0)) * 59.16 * tempFactor;
-    eh = eh.clamp(-300.0, 750.0);
+    final double targetEh = ((pe - (layer.ph - 7.0)) * 59.16 * tempFactor)
+        .clamp(-300.0, 750.0);
+
+    // Kinetic redox relaxation (~1.8h time constant at 20°C) preserves drainage
+    // and tillage Eh adjustments and prevents single-tick aerobic snaps.
+    final double kRedox = 1.5e-4 * q10;
+    final double eh =
+        (layer.redoxPotential +
+                (targetEh - layer.redoxPotential) *
+                    (1.0 - math.exp(-kRedox * dt)))
+            .clamp(-300.0, 750.0);
 
     return (eh: eh, pe: pe, dominantTEA: dominantTEA, fe2Plus: fe2Plus);
   }
@@ -209,31 +225,32 @@ class ChemistrySolver {
   ) {
     // pH-dependent fixation
     // Al/Fe fixation strong at low pH, Ca fixation at high pH
-    double alFeFixation = math.exp(-2.0 * (layer.ph - 4.0)).clamp(0.0, 5.0);
-    double caFixation = math.exp(2.0 * (layer.ph - 8.5)).clamp(0.0, 5.0);
-    double phFactor = 1.0 + alFeFixation + caFixation;
+    final double alFeFixation = math.exp(-2.0 * (layer.ph - 4.0)).clamp(
+      0.0,
+      5.0,
+    );
+    final double caFixation = math.exp(2.0 * (layer.ph - 8.5)).clamp(0.0, 5.0);
+    final double phFactor = 1.0 + alFeFixation + caFixation;
 
-    // REDOX COUPLING: Fe reduction releases P
-    // Under low Eh, Fe(III)-P complexes dissolve
+    // REDOX COUPLING: Fe(III)-P complexes dissolve under reducing conditions
     double redoxReleaseFactor = 1.0;
     double feReleasedP = 0.0;
     if (eh < ehIron) {
-      // P release increases as Eh drops below Fe threshold
       final double reductionIntensity = (ehIron - eh) / (ehIron - ehSulfate);
       redoxReleaseFactor = 1.0 - 0.7 * reductionIntensity.clamp(0.0, 1.0);
-
-      // Direct release from Fe2+ accumulation
-      // Each mol Fe2+ releases ~0.1 mol P (simplified stoichiometry)
+      // dt-invariant equilibrium P desorption boost from Fe(III) dissolution
       feReleasedP = fe2Plus * 0.1 * 31.0; // mg/kg P
     }
 
-    // Effective Langmuir parameters converted to bulk-soil basis via soil-to-water ratio (kg/L)
+    // Effective Langmuir parameters converted to bulk-soil basis via soil-to-water ratio (kg/L).
+    // Calibrated so neutral agricultural soil keeps ~20-30% of labile P in solution
+    // without wiping out plant-available P on Day 1.
     final double theta = layer.waterContent.clamp(0.05, 1.0);
     final double soilToWater = layer.bulkDensity / (1000.0 * theta);
     final double qMaxP = ModelConfig.of(
       'chemistry.qMaxP',
     ); // mg/kg maximum capacity
-    final double kLP = 0.03 * phFactor * redoxReleaseFactor * soilToWater;
+    final double kLP = 0.002 * phFactor * redoxReleaseFactor * soilToWater;
     final double kSorptionP = 1.2e-5 * q10;
 
     final double totalP = layer.phosphateContent + layer.sorbedPhosphate;
@@ -242,21 +259,22 @@ class ChemistrySolver {
     final double bP = 1.0 + kLP * qMaxP - kLP * totalP;
     final double discriminantP = bP * bP + 4 * kLP * totalP;
     double targetPSol = 0.0;
-    if (discriminantP >= 0) {
+    if (discriminantP >= 0 && kLP > 1e-12) {
       targetPSol = (-bP + math.sqrt(discriminantP)) / (2 * kLP);
     }
 
-    // Add redox-released P
-    targetPSol += feReleasedP;
+    // Add redox-released P while strictly bounding targetPSol <= totalP (mass conservation)
+    targetPSol = (targetPSol + feReleasedP).clamp(0.0, totalP);
 
     final double deltaPSol =
         (targetPSol - layer.phosphateContent) *
         (1.0 - math.exp(-kSorptionP * dt));
-    double newPSol = (layer.phosphateContent + deltaPSol).clamp(
+    final double maxPSol = math.min(totalP, ModelConfig.of('phosphateMax'));
+    final double newPSol = (layer.phosphateContent + deltaPSol).clamp(
       0.0,
-      ModelConfig.of('phosphateMax'),
+      maxPSol,
     );
-    double newPSorbed = (totalP - newPSol).clamp(
+    final double newPSorbed = (totalP - newPSol).clamp(
       0.0,
       ModelConfig.of('sorbedPhosphateMax'),
     );
@@ -282,6 +300,7 @@ class ChemistrySolver {
     final double mgMass = PeriodicTable.getElement('Mg').atomicMass;
 
     final double totalK = layer.potassiumContent + layer.exchangeablePotassium;
+    final double safeCec = math.max(0.1, layer.cec);
 
     // Convert bulk mg/kg pools into pore-water molarity (mol/L) via rho / (1000 * theta)
     final double theta = layer.waterContent.clamp(0.05, 1.0);
@@ -296,22 +315,27 @@ class ChemistrySolver {
         ((layer.potassiumContent / kMass) * soilToWater) / 1000.0;
 
     // Target Potassium saturation on CEC (%)
-    double targetKExPercentage = (kGK * kSolMolar / denominator).clamp(
+    final double targetKExPercentage = (kGK * kSolMolar / denominator).clamp(
       0.0,
       0.25,
     );
 
     // targetKEx in mg/kg
-    double targetKExMgKg = targetKExPercentage * layer.cec * kMass * 10.0;
+    final double targetKExMgKg = targetKExPercentage * safeCec * kMass * 10.0;
 
     final double deltaKEx =
         (targetKExMgKg - layer.exchangeablePotassium) *
         (1.0 - math.exp(-kSorptionCations * dt));
-    double newKEx = (layer.exchangeablePotassium + deltaKEx).clamp(
-      0.0,
+    // Clamp newKEx <= totalK so K is strictly conserved across solution + exchange pools
+    final double maxKEx = math.min(
+      totalK,
       ModelConfig.of('exchangeablePotassiumMax'),
     );
-    double newKSol = (totalK - newKEx).clamp(
+    final double newKEx = (layer.exchangeablePotassium + deltaKEx).clamp(
+      0.0,
+      maxKEx,
+    );
+    final double newKSol = (totalK - newKEx).clamp(
       0.0,
       ModelConfig.of('potassiumMax'),
     );
@@ -321,11 +345,16 @@ class ChemistrySolver {
     final double exCacmol = layer.exchangeableCalcium / (caMass * 5.0);
     final double exMgcmol = layer.exchangeableMagnesium / (mgMass * 5.0);
 
-    double baseSaturation = (exKcmol + exCacmol + exMgcmol) / layer.cec;
-    baseSaturation = baseSaturation.clamp(0.0, 1.0);
+    final double baseSaturation = ((exKcmol + exCacmol + exMgcmol) / safeCec)
+        .clamp(0.0, 1.0);
 
+    // Exchangeable Al3+ precipitates as insoluble Al(OH)3 above pH 5.5
+    // (Kamprath 1970; Sposito 2008).
     final double acidSat = 1.0 - baseSaturation;
-    double newExAl = acidSat * layer.cec * 90.0; // cmol to mg/kg Al
+    final double alSolubilityFactor = layer.ph >= 5.5
+        ? 0.01 * math.exp(-(layer.ph - 5.5))
+        : ((5.5 - layer.ph) / 1.5).clamp(0.0, 1.0);
+    final double newExAl = acidSat * safeCec * 90.0 * alSolubilityFactor;
 
     return (
       kSol: newKSol,

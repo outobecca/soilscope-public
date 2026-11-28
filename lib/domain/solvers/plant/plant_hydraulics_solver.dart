@@ -121,13 +121,18 @@ class PlantHydraulicsSolver {
     for (int i = 0; i < profile.layers.length; i++) {
       if (layerWeights[i] > 0) {
         final l = profile.layers[i];
+        // Match HydrologySolver macro-porosity van Genuchten adjustments
+        final double adjAlpha =
+            l.vgAlpha * (1.0 + l.effectiveMacroPorosity * 2.0);
+        final double adjN = (l.vgN * (1.0 - l.effectiveMacroPorosity * 0.2))
+            .clamp(1.05, 10.0);
         // Use van Genuchten for accurate ψ calculation
         final psi = calculateLayerPsi(
           l.waterContent,
           l.thetaR,
           l.porosity,
-          l.vgAlpha,
-          l.vgN,
+          adjAlpha,
+          adjN,
           previousWaterContent: l.previousWaterContent,
         );
 
@@ -271,14 +276,17 @@ class PlantHydraulicsSolver {
     }
 
     // 5. Apply tissue capacitance relaxation (time lag τ = C / K)
+    // Preserve capacitance lag during drying while preventing reverse xylem flow
+    // (finalPsiLeaf <= psiSoil).
     final double timeConstant =
         plantCapacitance / (effectiveRootConductance + 1e-12);
     final double relaxationFactor = 1.0 - math.exp(-dt / (timeConstant + 1.0));
-    final double startPsi = previousPsiLeaf > psiSoil
-        ? targetPsiLeaf
-        : previousPsiLeaf;
+    final double startPsi = previousPsiLeaf.clamp(-10.0, 0.0);
     final double finalPsiLeaf =
-        startPsi + (targetPsiLeaf - startPsi) * relaxationFactor;
+        (startPsi + (targetPsiLeaf - startPsi) * relaxationFactor).clamp(
+          -10.0,
+          psiSoil,
+        );
 
     // 6. Final stomatal conductance & actual transpiration at finalPsiLeaf
     final double fStomatalFinal = calculateStomatalStressFactor(finalPsiLeaf);

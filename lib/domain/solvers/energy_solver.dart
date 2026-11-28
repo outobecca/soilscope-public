@@ -26,12 +26,17 @@ class EnergySolver {
     List<Plant> plants = const [],
     double? solarRadiation,
   }) {
+    if (profile.layers.isEmpty) return profile;
+
     final double resolvedAirTemperature =
         airTemperature ?? SimulationConstants.baseAirTemperature;
     // 1. Update Bare-Soil Surface Albedo (darker when wet) and Canopy Shading
     final firstLayer = profile.layers.first;
-    final double wetnessFactor = (firstLayer.waterContent / firstLayer.porosity)
-        .clamp(0.0, 1.0);
+    final double wetnessFactor =
+        (firstLayer.waterContent / math.max(1e-6, firstLayer.porosity)).clamp(
+          0.0,
+          1.0,
+        );
 
     // Sum LAI from all plants for Beer-Lambert canopy interception (k = 0.5).
     final double totalLai = plants.fold(0.0, (sum, p) => sum + p.lai);
@@ -45,7 +50,9 @@ class EnergySolver {
 
     // 2. Update Layer Thermal Properties
     final updatedLayers = profile.layers.map((l) {
-      final double lambda = 0.2 + 1.8 * (l.waterContent / l.porosity);
+      final double safePorosity = math.max(1e-6, l.porosity);
+      final double lambda =
+          0.2 + 1.8 * (l.waterContent / safePorosity).clamp(0.0, 1.0);
       final double cvTotal =
           l.bulkDensity * 800.0 + l.waterContent * 1000.0 * 4184.0;
       return l.copyWith(thermalConductivity: lambda, heatCapacity: cvTotal);
@@ -105,8 +112,9 @@ class EnergySolver {
     final outgoingLongwave = emissivity * sigma * math.pow(surfaceTemp, 4);
 
     final double epsilonAir = SimulationConstants.airEmissivity;
+    // Kirchhoff's law: absorbed atmospheric longwave = emissivity * downwelling LW
     final incomingLongwave =
-        epsilonAir * sigma * math.pow(resolvedAirTemperature, 4);
+        emissivity * epsilonAir * sigma * math.pow(resolvedAirTemperature, 4);
 
     final sensibleHeat = 10.0 * (surfaceTemp - resolvedAirTemperature);
 

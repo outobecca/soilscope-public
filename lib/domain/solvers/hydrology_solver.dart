@@ -23,7 +23,10 @@ class HydrologySolver {
     double dt, {
     double precipitation = 0.0,
     double airTemperature = 293.15,
+    double relativeHumidity = 0.5,
+    double? solarRadiation,
     List<Plant> plants = const [],
+    bool hasCoverCrop = false,
   }) {
     if (profile.layers.isEmpty) {
       return HydrologyResult(
@@ -77,15 +80,29 @@ class HydrologySolver {
       0.0,
     );
 
-    // Bare Soil Evaporation
+    // Bare Soil Potential Evaporation coupled to VPD, solar radiation, and canopy shading.
+    // Calibrated so a sunny 20°C, 50% RH bare soil evaporates ~3-4 mm/day (LE ~ 85-115 W/m²),
+    // while humid waterlogged air (RH 90%) cannot over-cool soil below air temperature.
     final double airTempC = airTemperature - 273.15;
+    final double vpdKpa = BiophysicsUtils.getVPD(
+      airTemperature,
+      relativeHumidity.clamp(0.0, 1.0),
+    );
+    final double vpdFactor = (vpdKpa / 1.2).clamp(0.0, 3.0);
+    final double totalLai =
+        plants.fold(0.0, (sum, p) => sum + p.lai) +
+        (hasCoverCrop ? 1.5 : 0.0);
+    final double canopyTransmittance = math.exp(-0.5 * totalLai);
+    final double radFactor = solarRadiation != null
+        ? (0.35 + 0.65 * (solarRadiation / 600.0).clamp(0.0, 1.5))
+        : 1.0;
     final double potentialEvap =
-        SimulationConstants.evapBaseRate * math.max(0.0, airTempC);
-    final firstLayer = currentProfile.layers.first;
-    final double surfaceRelativeSaturation =
-        (firstLayer.waterContent / firstLayer.porosity).clamp(0.0, 1.0);
-    final double actualEvap =
-        potentialEvap * math.pow(surfaceRelativeSaturation, 2.0);
+        0.25 *
+        SimulationConstants.evapBaseRate *
+        math.max(0.0, airTempC) *
+        vpdFactor *
+        radFactor *
+        canopyTransmittance;
 
     // Aggregate root water sinks from all plants
     final List<double> aggregatedSinks = List.filled(
@@ -106,24 +123,79 @@ class HydrologySolver {
       }
     }
 
+    // Cover-crop transpiration sink (~1.5 mm/day distributed across upper root zone)
+    if (hasCoverCrop && airTempC > 5.0 && vpdFactor > 0.05) {
+      final double coverCropTrans =
+          1.8e-8 * vpdFactor * radFactor; // m/s (~1.5 mm/day at reference VPD)
+      final int ccLayers = math.min(2, currentProfile.layers.length);
+      for (int i = 0; i < ccLayers; i++) {
+        final l = currentProfile.layers[i];
+        final double w = ccLayers == 1 ? 1.0 : (i == 0 ? 0.65 : 0.35);
+        final double waterSpan = math.max(1e-6, l.porosity - l.thetaR);
+        final double avail = ((l.waterContent - l.thetaR) / waterSpan).clamp(
+          0.0,
+          1.0,
+        );
+        aggregatedSinks[i] += (coverCropTrans * w * avail) / l.thickness;
+      }
+    }
+
+    double totalActualEvap = 0.0;
     for (int s = 0; s < steps; s++) {
       final double stepPrecip = precipitation;
-      final double stepEvap = actualEvap;
-
       final topLayer = currentProfile.layers.first;
-      final dzTop = topLayer.thickness / 2.0;
-      final psiTop = BiophysicsUtils.thetaToPsi(
+
+      // Reconcile soil evaporation with available water above residual water content
+      // so dry soil never extracts phantom latent heat.
+      final double topWaterSpan = math.max(
+        1e-6,
+        topLayer.porosity - topLayer.thetaR,
+      );
+      final double surfaceSe =
+          ((topLayer.waterContent - topLayer.thetaR) / topWaterSpan).clamp(
+            0.0,
+            1.0,
+          );
+      final double minTheta = math.min(
+        topLayer.porosity,
+        topLayer.thetaR + SimulationConstants.thetaMinBuffer,
+      );
+      final double maxEvapRate = math.max(
+        0.0,
+        (topLayer.waterContent - minTheta) * topLayer.thickness / actualDt,
+      );
+      final double stepEvap = math.min(
+        potentialEvap * surfaceSe * surfaceSe,
+        maxEvapRate,
+      );
+      totalActualEvap += stepEvap;
+
+      final double dzTop = math.max(1e-3, topLayer.thickness / 2.0);
+      final double topAdjAlpha =
+          topLayer.vgAlpha * (1.0 + topLayer.effectiveMacroPorosity * 2.0);
+      final double topAdjN =
+          (topLayer.vgN * (1.0 - topLayer.effectiveMacroPorosity * 0.2)).clamp(
+            1.05,
+            10.0,
+          );
+      // Cap wetting-front matric suction to physical Green-Ampt range [-10, 0] m
+      // so very dry clay cannot produce astronomical infiltration capacities.
+      final double psiTop = BiophysicsUtils.thetaToPsi(
         topLayer.waterContent,
         topLayer.thetaR,
         topLayer.porosity,
-        topLayer.vgAlpha,
-        topLayer.vgN,
+        topAdjAlpha,
+        topAdjN,
         previousTheta: topLayer.previousWaterContent,
-      );
-      double infiltrationCapacity = topLayer.kSat * (1.0 - psiTop / dzTop);
+      ).clamp(-10.0, 0.0);
+      final double infiltrationCapacity =
+          topLayer.kSat * (1.0 - psiTop / dzTop);
 
-      double matrixInfiltration = math.min(stepPrecip, infiltrationCapacity);
-      double bypassInfiltration = math.max(
+      final double matrixInfiltration = math.min(
+        stepPrecip,
+        infiltrationCapacity,
+      );
+      final double bypassInfiltration = math.max(
         0.0,
         stepPrecip - infiltrationCapacity,
       );
@@ -154,11 +226,12 @@ class HydrologySolver {
       }
     }
 
+    final double meanActualEvap = totalActualEvap / steps;
     return HydrologyResult(
       profile: currentProfile,
       averageFluxes: totalFluxes.map((f) => f / steps).toList(),
-      latentHeat: actualEvap * 1000.0 * 2.45e6, // W/m^2
-      actualEvaporation: actualEvap,
+      latentHeat: meanActualEvap * 1000.0 * 2.45e6, // W/m^2
+      actualEvaporation: meanActualEvap,
     );
   }
 
@@ -182,6 +255,9 @@ class HydrologySolver {
       totalMacroCapacity += layer.effectiveMacroPorosity * layer.thickness;
     }
 
+    // Without macropores (e.g., compacted clay), excess rain above matrix
+    // infiltration capacity becomes surface runoff rather than teleporting
+    // into impermeable deep horizons.
     if (totalMacroCapacity > 1e-9) {
       for (int i = 0; i < n; i++) {
         final layer = updatedLayers[i];
@@ -201,26 +277,6 @@ class HydrologySolver {
             layer.porosity,
           ),
         );
-      }
-    } else {
-      // Fallback if no macro-porosity exists: saturate from top down
-      double remainingWater = waterVolume;
-      for (int i = 0; i < n; i++) {
-        if (remainingWater <= 0) break;
-        final layer = updatedLayers[i];
-        final capacity =
-            math.max(0.0, layer.porosity - layer.waterContent) *
-            layer.thickness;
-        final accepted = math.min(remainingWater, capacity);
-        acceptedByLayer[i] = accepted;
-
-        updatedLayers[i] = layer.copyWith(
-          waterContent: (layer.waterContent + accepted / layer.thickness).clamp(
-            0.0,
-            layer.porosity,
-          ),
-        );
-        remainingWater -= accepted;
       }
     }
 
@@ -265,13 +321,12 @@ class HydrologySolver {
         adjN,
         previousTheta: l.previousWaterContent,
       );
-      final se = (l.waterContent - l.thetaR) / (l.porosity - l.thetaR);
-      ks[i] = BiophysicsUtils.calculateK(
-        se.clamp(0.0, 1.0),
-        l.kSat,
-        adjN,
-        l: l.vgL,
+      final double waterSpan = math.max(1e-6, l.porosity - l.thetaR);
+      final double se = ((l.waterContent - l.thetaR) / waterSpan).clamp(
+        0.0,
+        1.0,
       );
+      ks[i] = BiophysicsUtils.calculateK(se, l.kSat, adjN, l: l.vgL);
     }
 
     fluxes[0] = surfaceFlux;
@@ -294,9 +349,12 @@ class HydrologySolver {
       final sinkTerm = (sinks != null) ? sinks[i] : 0.0;
       final deltaTheta = (netFlux / layer.thickness - sinkTerm) * dt;
 
-      var newTheta = layer.waterContent + deltaTheta;
-      newTheta = newTheta.clamp(
+      final double minTheta = math.min(
+        layer.porosity,
         layer.thetaR + SimulationConstants.thetaMinBuffer,
+      );
+      final double newTheta = (layer.waterContent + deltaTheta).clamp(
+        minTheta,
         layer.porosity,
       );
 

@@ -36,7 +36,12 @@ void main() {
         slope: 0.0,
       );
 
-      final updated = ChemistrySolver.solve(profile, 1.0);
+      // Kinetic redox relaxation settles smoothly into denitrification range
+      // over several hours without an unphysical single-second 600 mV snap.
+      final shortStep = ChemistrySolver.solve(profile, 2.0);
+      expect(shortStep.layers[0].redoxPotential, greaterThan(550.0));
+
+      final updated = ChemistrySolver.solve(profile, 3600.0 * 8);
       // With O2 depleted and NO3 present, suboxic Eh drops into denitrification range (< 350 mV).
       expect(updated.layers[0].redoxPotential, lessThan(350.0));
       expect(updated.layers[0].redoxPotential, greaterThan(150.0));

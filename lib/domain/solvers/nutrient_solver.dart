@@ -15,6 +15,14 @@ class NutrientSolver {
     SoilProfile profile,
     double dt, {
     List<double>? waterFluxes,
+  }) => solveWithLeaching(profile, dt, waterFluxes: waterFluxes).profile;
+
+  /// Solves 1D nutrient transformations & transport and returns bottom-boundary
+  /// nitrate leaching loss in [mg N / m²].
+  static ({SoilProfile profile, double nitrateLeachedMgM2}) solveWithLeaching(
+    SoilProfile profile,
+    double dt, {
+    List<double>? waterFluxes,
   }) {
     final double maxSubStep = SimulationConstants.maxSubStep;
     double safeDt = maxSubStep;
@@ -40,17 +48,23 @@ class NutrientSolver {
     final double actualDt = dt / steps;
 
     SoilProfile currentProfile = profile;
+    double totalNitrateLeachedMgM2 = 0.0;
     for (int s = 0; s < steps; s++) {
-      currentProfile = _solveStep(
+      final stepResult = _solveStep(
         currentProfile,
         actualDt,
         waterFluxes: waterFluxes,
       );
+      currentProfile = stepResult.profile;
+      totalNitrateLeachedMgM2 += stepResult.nitrateLeachedMgM2;
     }
-    return currentProfile;
+    return (
+      profile: currentProfile,
+      nitrateLeachedMgM2: totalNitrateLeachedMgM2,
+    );
   }
 
-  static SoilProfile _solveStep(
+  static ({SoilProfile profile, double nitrateLeachedMgM2}) _solveStep(
     SoilProfile profile,
     double dt, {
     List<double>? waterFluxes,
@@ -67,7 +81,7 @@ class NutrientSolver {
     return _solveTransport(updatedLayers, dt, profile, waterFluxes);
   }
 
-  static SoilProfile _solveTransport(
+  static ({SoilProfile profile, double nitrateLeachedMgM2}) _solveTransport(
     List<SoilLayer> layers,
     double dt,
     SoilProfile originalProfile,
@@ -174,6 +188,12 @@ class NutrientSolver {
       );
     }
 
-    return originalProfile.copyWith(layers: finalLayers);
+    final double nitrateLeachedMgM2 = n > 0
+        ? math.max(0.0, nitrateFluxes[n] * dt)
+        : 0.0;
+    return (
+      profile: originalProfile.copyWith(layers: finalLayers),
+      nitrateLeachedMgM2: nitrateLeachedMgM2,
+    );
   }
 }
