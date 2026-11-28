@@ -186,7 +186,8 @@ extension _PlantVisuals on AnimatedPlantComponent {
     double turgor,
   ) {
     final parFactor = (_solarRadiation / 700.0).clamp(0.15, 1.0);
-    final activity = (turgor * parFactor * _smoothVitality).clamp(0.1, 1.0);
+    final activity = (turgor * parFactor * _smoothVitality + _growthPulse * 0.35)
+        .clamp(0.1, 1.0);
     final pulse = 0.85 + 0.15 * math.sin(game.currentTime() * (2.0 + activity * 4.0));
     final tipColor = Color.lerp(
       const Color(0xFFFDE047),
@@ -310,11 +311,11 @@ extension _PlantVisuals on AnimatedPlantComponent {
 
       centers.add(Offset(currentX, currentY));
 
-    // Allometric scaling: keep the stem readable even on young seedlings
-    // while scaling thicker with biomass and turgor.
+    // Allometric scaling: keep the stem readable on young seedlings while
+    // tapering cleanly toward the growing apical meristem.
     final turgorGirth = 0.82 + 0.18 * turgor;
     final baseWidth = math.max(5.5, 13.0 * scale);
-    final width = (baseWidth * (1.1 - t * 0.68)) * turgorGirth;
+    final width = (baseWidth * (1.1 - t * 0.85)) * turgorGirth;
       widths.add(width);
 
       double dx, dy;
@@ -443,7 +444,11 @@ extension _PlantVisuals on AnimatedPlantComponent {
       final time = game.currentTime();
       final transpMmH = plant.actualTranspiration * 3.6e6;
       final xylemIntensity =
-          (0.18 + transpMmH * 1.5 + plant.waterUptake * 8.0 + plant.nitrogenUptake * 2.0)
+          (0.18 +
+                  transpMmH * 1.5 +
+                  plant.waterUptake * 8.0 +
+                  plant.nitrogenUptake * 2.0 +
+                  _growthPulse * 0.25)
               .clamp(0.0, 1.0) *
           turgor;
       final photoIntensity =
@@ -1431,9 +1436,8 @@ extension _PlantVisuals on AnimatedPlantComponent {
     if (_vaporTimer >= interval) {
       _vaporTimer = 0;
 
-      final shootScale =
-          0.5 + (plant.totalBiomass / 1000.0).clamp(0.0, 1.5) + _growthBoost;
-      final currentHeight = 450.0 * shootScale;
+      final shootScale = SceneCoordinateMapper.getShootScale(plant);
+      final currentHeight = SceneCoordinateMapper.plantVisualHeight(plant);
 
       // Random leaf position
       final t = _random.nextDouble();

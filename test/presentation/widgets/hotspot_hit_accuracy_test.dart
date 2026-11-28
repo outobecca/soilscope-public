@@ -41,6 +41,18 @@ void main() {
       isTrue,
       reason: 'a tap on the drawn upper stem must still open the plant',
     );
+
+    // Nutrient uptake pulses must not telescope the shoot above its physical
+    // height (previously _growthBoost = 0.25 doubled seedling stem height).
+    final beforePath = plant.getPlantVascularPath(plant.position);
+    plant.triggerGrowth();
+    final afterPath = plant.getPlantVascularPath(plant.position);
+    expect(afterPath!.last.y, closeTo(beforePath!.last.y, 1e-6));
+    expect(
+      plant.containsLocalPoint(Vector2(0, -520 * scale)),
+      isFalse,
+      reason: 'triggerGrowth must not stretch the shoot above its physical height',
+    );
   });
 
   testWidgets('capillary rise claims only its drawn meniscus', (tester) async {

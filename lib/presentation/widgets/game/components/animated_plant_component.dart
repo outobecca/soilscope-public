@@ -41,13 +41,15 @@ class AnimatedPlantComponent extends PositionComponent
   }
 
   // Physiological Smoothing State
-  double _smoothTurgor = 1.0;
+  bool _smoothingInitialized = false;
+  double _smoothTurgor = 0.8;
   double _smoothVitality = 1.0;
-  double _smoothBiomass = 50.0;
+  double _smoothBiomass = 150.0;
   double _smoothAge = 0.0;
   double _senescence = 0.0; // 0 (fresh) to 1 (senescent/yellow)
   double _solarRadiation = 800; // Average solar radiation in W/m^2
-  double _growthBoost = 0.0;
+  /// Subtle metabolic shimmer (0..1) on nutrient uptake; never alters stem height.
+  double _growthPulse = 0.0;
   bool _isPinned = false;
 
   /// Root nodes are small on screen; keep their mouse target zoom-aware so
@@ -179,11 +181,7 @@ class AnimatedPlantComponent extends PositionComponent
     if (stopAtCollar) return path;
 
     // 3. Build shoot path (stem)
-    final shootScale = SceneCoordinateMapper.getShootScale(
-      plant,
-      growthBoost: _growthBoost,
-    );
-    final h = 450.0 * shootScale;
+    final h = SceneCoordinateMapper.plantVisualHeight(plant);
 
     // Stem Bezier points (local to collar)
     final topX = 0.0;
@@ -272,8 +270,10 @@ class AnimatedPlantComponent extends PositionComponent
     }, fireImmediately: true);
   }
 
+  /// Triggers a subtle apical/vascular metabolic pulse on nutrient uptake
+  /// without telescoping or bouncing the shoot geometry.
   void triggerGrowth() {
-    _growthBoost = 0.25;
+    _growthPulse = (_growthPulse + 0.45).clamp(0.0, 1.0);
   }
 
   void _syncRootHitboxes(Plant plant) {
@@ -402,7 +402,8 @@ class AnimatedPlantComponent extends PositionComponent
     final targetVitality = (nContent / 40.0).clamp(0.2, 1.0);
     final animationMode = game.animationClock.mode;
 
-    if (animationMode == AnimationMode.history) {
+    if (!_smoothingInitialized || animationMode == AnimationMode.history) {
+      _smoothingInitialized = true;
       _smoothTurgor = targetTurgor;
       _smoothVitality = targetVitality;
       _smoothBiomass = plant.totalBiomass;
@@ -439,8 +440,8 @@ class AnimatedPlantComponent extends PositionComponent
 
     if (!_isRunning) return;
 
-    if (_growthBoost > 0) {
-      _growthBoost = (_growthBoost - dt * 0.4).clamp(0.0, 1.0);
+    if (_growthPulse > 0) {
+      _growthPulse = (_growthPulse - dt * 0.9).clamp(0.0, 1.0);
     }
 
     if (plant.rootSystem.length > _previousRootCount) {
@@ -731,13 +732,8 @@ class AnimatedPlantComponent extends PositionComponent
     try {
       final turgor = _smoothTurgor;
       final biomass = _smoothBiomass;
-      // Increased base scale for more presence
-      final shootScale = SceneCoordinateMapper.getShootScale(
-        plant,
-        growthBoost: _growthBoost,
-      );
-
-      final currentHeight = 450.0 * shootScale; // Increased from 320
+      final shootScale = SceneCoordinateMapper.getShootScale(plant);
+      final currentHeight = 450.0 * shootScale;
       // Gentle turgor-responsive droop and subtle live breeze sway so the
       // shoot visibly communicates water stress and vitality while staying
       // deterministic when paused or scrubbed.
@@ -876,10 +872,7 @@ class AnimatedPlantComponent extends PositionComponent
     // Follow the painted stem and leaves instead of a broad rectangle. The
     // old 200 x 320 px box claimed empty sky beside the canopy, so taps meant
     // for the soil, process markers or nearby hotspots opened the plant card.
-    final shootScale = SceneCoordinateMapper.getShootScale(
-      plant,
-      growthBoost: _growthBoost,
-    );
+    final shootScale = SceneCoordinateMapper.getShootScale(plant);
     if (_isInsideShoot(point, plant, shootScale)) return true;
 
     // Check against root nodes with a screen-space-stable target radius.
@@ -1233,9 +1226,7 @@ class AnimatedPlantComponent extends PositionComponent
     final plant = _plantData;
     if (plant == null) return;
 
-    final shootScale =
-        0.5 + (plant.totalBiomass / 1000.0).clamp(0.0, 1.5) + _growthBoost;
-    final shootHeight = 320.0 * shootScale;
+    final shootHeight = SceneCoordinateMapper.plantVisualHeight(plant);
 
     // Anchor near the canopy/shoot when hovering above ground, otherwise center shoot
     final targetY = localHoverY != null && localHoverY < 0
