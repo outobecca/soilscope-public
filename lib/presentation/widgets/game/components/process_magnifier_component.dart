@@ -744,18 +744,19 @@ class ProcessMagnifierComponent extends PositionComponent
     final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
     final tempC = topLayer.temperature - 273.15;
     final transpMmH = plant.actualTranspiration * 3.6e6;
+    final turgorPct = ((plant.turgorPressure / 0.8) * 100.0).clamp(0.0, 100.0);
 
     return switch (type) {
       MagnifierType.leaf =>
-        '${l.turgorLabel} ${(plant.turgorPressure * 100).toStringAsFixed(0)}% · gs ${plant.stomatalConductance.toStringAsFixed(2)}',
+        '${l.turgorLabel} ${turgorPct.toStringAsFixed(0)}% · gs ${plant.stomatalConductance.toStringAsFixed(2)}',
       MagnifierType.stem =>
         'Ψ ${plant.psiLeaf.toStringAsFixed(2)} MPa · ${transpMmH.toStringAsFixed(2)} mm/h',
       MagnifierType.apicalMeristem =>
-        '${(plant.height * 100).toStringAsFixed(1)} cm · ${l.turgorLabel} ${(plant.turgorPressure * 100).toStringAsFixed(0)}%',
+        '${(plant.height * 100).toStringAsFixed(1)} cm · ${l.turgorLabel} ${turgorPct.toStringAsFixed(0)}%',
       MagnifierType.root =>
-        'θ ${(topLayer.waterContent * 100).toStringAsFixed(0)}% · ${plant.turgorPressure > 0.7 ? l.activeGrowth : l.stressedState}',
+        'θ ${(topLayer.waterContent * 100).toStringAsFixed(0)}% · ${plant.turgorPressure > 0.5 ? l.activeGrowth : l.stressedState}',
       MagnifierType.rhizosphere =>
-        'pH ${topLayer.ph.toStringAsFixed(1)} · ${topLayer.microbialBiomass.toStringAsFixed(1)} kg/m³',
+        'pH ${topLayer.ph.toStringAsFixed(1)} · ${topLayer.microbialBiomass.toStringAsFixed(1)} mg C/kg',
       MagnifierType.microbe =>
         '${topLayer.co2Content.toStringAsFixed(3)} mol CO₂ · ${tempC.toStringAsFixed(1)} °C',
       MagnifierType.soilStructure =>

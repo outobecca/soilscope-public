@@ -136,13 +136,23 @@ BiophysicalState applyCultivationEvent(
     case 'till':
       return SimulationActions.applyTillage(state);
     case 'fertilize':
-      if (event.layerId != null) {
+      if (event.layerId != null && state.profile.layers.isNotEmpty) {
         final symbol = event.extraData ?? 'N';
+        // CultivationEvent fertilize amounts are specified in kg/ha.
+        // Convert kg/ha to mg/kg in the target horizon:
+        // 1 kg/ha = 100 mg/m², divided by horizon dry soil mass (bulkDensity * thickness) [kg/m²].
+        final targetLayer = state.profile.layers.firstWhere(
+          (l) => l.id == event.layerId,
+          orElse: () => state.profile.layers.first,
+        );
+        final rawMass = targetLayer.bulkDensity * targetLayer.thickness;
+        final soilMassKgM2 = rawMass > 1.0 ? rawMass : 1.0;
+        final amountMgKg = (event.amount * 100.0) / soilMassKgM2;
         return SimulationActions.applyNutrients(
           state,
           event.layerId!,
           symbol,
-          event.amount,
+          amountMgKg,
         );
       }
       return state;

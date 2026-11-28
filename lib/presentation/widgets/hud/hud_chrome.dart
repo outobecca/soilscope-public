@@ -120,7 +120,7 @@ class _HUDSustainabilityMetrics extends ConsumerWidget {
         AnalyticsHealthBar(
           label: l10n.leachingRisk,
           value: _calculatePollutionMeter(profile),
-          color: Colors.orange,
+          higherIsBetter: false,
         ),
         const SizedBox(height: 16),
       ],

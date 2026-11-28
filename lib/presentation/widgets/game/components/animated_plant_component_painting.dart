@@ -1421,10 +1421,13 @@ extension _PlantVisuals on AnimatedPlantComponent {
   void _spawnVapor(Plant plant, double dt) {
     _vaporTimer += dt;
     final transpiration = plant.actualTranspiration;
-    if (transpiration < 0.00001) return;
+    if (transpiration < 1e-10) return;
 
-    // Spawn rate based on transpiration
-    final interval = 0.1 / (transpiration * 100000).clamp(0.1, 10.0);
+    // Spawn rate scaled to physical transpiration flux [m/s] (typically 1e-9..3e-7).
+    final interval = (0.35 / (transpiration * 1e7).clamp(0.15, 5.0)).clamp(
+      0.1,
+      2.5,
+    );
     if (_vaporTimer >= interval) {
       _vaporTimer = 0;
 

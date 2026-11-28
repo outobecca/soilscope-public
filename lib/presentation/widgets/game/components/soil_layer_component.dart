@@ -671,9 +671,9 @@ class SoilLayerComponent extends PositionComponent
     try {
       final layer = state.profile.layers.firstWhere((l) => l.id == layerId);
 
-      // 1. Read Nitrification Flux (NH4 -> NO3) from Isolate
+      // 1. Read Nitrification Flux (NH4 -> NO3) from Isolate [mg N/kg/s]
       final double nitRate = layer.nitrificationRate;
-      final double nNitrified = layer.ammoniumContent * nitRate; // mg/kg/s
+      final double nNitrified = nitRate;
 
       final double redoxOpacity = layer.redoxPotential < 200 ? 0.1 : 1.0;
       // Aerobic nitrogen scenarios get a denser visual signal, while a

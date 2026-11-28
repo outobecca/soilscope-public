@@ -203,9 +203,9 @@ class SunIndicatorComponent extends PositionComponent
             description: l.sunIndicatorDesc,
             stats: {
               l.totalRadiation: '${rad.toStringAsFixed(1)} W/m²',
-              l.parFraction: '45%',
+              'PAR': '${state.par.toStringAsFixed(0)} µmol/m²s',
               l.absorbedPar:
-                  '${(state.plants.isNotEmpty ? state.plants.first.absorbedPAR : 0.0).toStringAsFixed(1)} W/m²',
+                  '${(state.plants.isNotEmpty ? state.plants.first.absorbedPAR : 0.0).toStringAsFixed(0)} µmol/m²s',
               l.transmission:
                   '${((state.plants.isNotEmpty ? state.plants.first.lightTransmission : 1.0) * 100).toStringAsFixed(0)}%',
             },

@@ -489,7 +489,7 @@ class ControlPanelSection extends ConsumerWidget {
               value: layer.microbialBiomass,
               min: ModelConfig.of('microbialBiomassMin'),
               max: ModelConfig.of('microbialBiomassMax'),
-              unit: " kg/m³",
+              unit: " mg C/kg",
               onChanged: (v) => ref
                   .read(simulationProvider.notifier)
                   .updateLayer(layer.id, (l) => l.copyWith(microbialBiomass: v)),

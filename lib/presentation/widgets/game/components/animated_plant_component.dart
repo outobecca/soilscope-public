@@ -552,7 +552,7 @@ class AnimatedPlantComponent extends PositionComponent
       );
 
       game.moleculePool?.spawn(
-        position: pos.clone(),
+        position: position + pos,
         type: MoleculeType.labileCarbon,
         velocity: Vector2(
           (_random.nextDouble() - 0.5) * 10,
@@ -755,7 +755,7 @@ class AnimatedPlantComponent extends PositionComponent
         plant.rootSystem,
         game.currentTime(),
         plant.baseX,
-        highlighted: inspectorType == 'Rhizosphere',
+        highlighted: inspectorType == 'rhizosphere',
       );
       _drawRhizosheath(canvas, plant.rootSystem, plant.baseX);
       _drawNutrientDepletionZone(canvas, plant.rootSystem, plant.baseX);
@@ -765,7 +765,7 @@ class AnimatedPlantComponent extends PositionComponent
         turgor,
         plant.baseX,
         shootScale,
-        highlighted: inspectorType == 'Root',
+        highlighted: inspectorType == 'root',
       );
       _drawRootPressure(canvas, plant.rootSystem, plant.baseX, turgor);
       _drawTipAnimations(canvas);
@@ -777,7 +777,7 @@ class AnimatedPlantComponent extends PositionComponent
         sway,
         shootScale,
         turgor,
-        highlighted: inspectorType == 'Stem',
+        highlighted: inspectorType == 'stem',
       );
 
       // Branch and Leaf sync based on Side Roots
@@ -1249,11 +1249,11 @@ class AnimatedPlantComponent extends PositionComponent
           HoverInfo(
             title: l.plantTitle.toUpperCase(),
             description: l.plantDescription,
-            formula: r'\frac{dW}{dt} = L_{p}(P_{ext} - P_{int}) - k(W - W_{0})',
+            formula: 'dW/dt = Lₚ · (Ψ_soil − Ψ_leaf) − k(W − W₀)',
             stats: {
               l.heightLabel: '${(plant.height * 100).toStringAsFixed(1)} cm',
               l.turgorPressure:
-                  '${(plant.turgorPressure * 100).toStringAsFixed(0)}%',
+                  '${((plant.turgorPressure / 0.8) * 100.0).clamp(0.0, 100.0).toStringAsFixed(0)}%',
               l.biomassLabel: '${plant.totalBiomass.toStringAsFixed(1)} mg',
             },
             isPinned: pinned,

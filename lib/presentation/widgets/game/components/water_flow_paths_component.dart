@@ -10,7 +10,9 @@ import '../../../../domain/models/plant.dart';
 import '../../../../l10n/app_localizations.dart';
 
 import 'animated_earthworm_component.dart';
+import 'biological_entities_component.dart';
 import 'scene_coordinate_mapper.dart';
+import 'simulation_animation_layer_component.dart';
 
 /// Draws water uptake flow paths (roots -> stem) and macropore bypass flow.
 ///
@@ -103,7 +105,15 @@ class WaterFlowPathsComponent extends Component
     // --- 2. MACROPORE BYPASS FLOW (Worm burrows) ---
     // High-speed infiltration through large structural voids during rain.
     if (state.precipitation > 0) {
-      final worms = game.world.children.query<AnimatedEarthwormComponent>();
+      final animLayer = game.world.children
+          .whereType<SimulationAnimationLayerComponent>()
+          .firstOrNull;
+      final biologicalEntities = animLayer?.children
+          .whereType<BiologicalEntitiesComponent>()
+          .firstOrNull;
+      final worms =
+          biologicalEntities?.children.whereType<AnimatedEarthwormComponent>() ??
+          const <AnimatedEarthwormComponent>[];
       final bypassPaint = Paint()
         ..color = const Color(0xFF60A5FA).withValues(alpha: 0.4)
         ..strokeWidth = 2.5 / zoom
@@ -328,6 +338,12 @@ class WaterFlowPathsComponent extends Component
 
   void _showFlowInfo({bool pinned = false}) {
     final l = AppLocalizations.of(game.buildContext!)!;
+    final state = game.displayedState;
+    final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
+    final topLayer = state.profile.layers.isNotEmpty
+        ? state.profile.layers.first
+        : null;
+    final transpMmH = plant.actualTranspiration * 3.6e6;
     final anchorWorld = Vector2(
       game.soilLeftX + SoilScopeGame.soilColumnWidth / 2,
       game.soilSurfaceY + 120.0,
@@ -338,10 +354,11 @@ class WaterFlowPathsComponent extends Component
         title: l.waterFlux.toUpperCase(),
         description: l.waterFluxDesc,
         stats: {
+          l.fluxLabel: '${transpMmH.toStringAsFixed(2)} mm/h',
+          'Ψ_leaf': '${plant.psiLeaf.toStringAsFixed(2)} MPa',
+          if (topLayer != null)
+            'θ': '${(topLayer.waterContent * 100).toStringAsFixed(1)}%',
           l.type: l.convectiveFlow,
-          l.potential: l.negativeSuction,
-          l.simulationStatus: l.activeInfiltration,
-          "Coupling": "SPAC-enabled",
         },
         isPinned: pinned,
         sourceId: 'water-flow-paths',

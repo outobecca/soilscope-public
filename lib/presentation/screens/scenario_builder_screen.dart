@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/biophysics_utils.dart';
 import '../../core/debug_log.dart';
 import '../../l10n/app_localizations.dart';
 import '../../domain/models/default_simulation_profile.dart';
@@ -189,17 +190,29 @@ class _ScenarioBuilderScreenState extends ConsumerState<ScenarioBuilderScreen>
     final (
       double kSat,
       double porosity,
-      double vgAlpha,
       double bulkDensity,
       double clayFraction,
       double sandFraction,
     ) = switch (_soilType) {
-      'sand' => (1e-4, 0.38, 3.0, 1550.0, 0.08, 0.78),
-      'clay' => (1e-7, 0.50, 1.2, 1320.0, 0.52, 0.16),
-      _ => (1e-6, 0.45, 2.0, 1400.0, 0.22, 0.40),
+      'sand' => (1e-4, 0.38, 1550.0, 0.08, 0.78),
+      'clay' => (1e-7, 0.50, 1320.0, 0.52, 0.16),
+      _ => (1e-6, 0.45, 1400.0, 0.22, 0.40),
     };
     final siltFraction = (1.0 - clayFraction - sandFraction).clamp(0.0, 1.0);
+    final topTexture = BiophysicsUtils.getSoilTextureClass(
+      sandFraction,
+      siltFraction,
+      clayFraction,
+    );
+    final topVg = BiophysicsUtils.getVGParams(topTexture);
     final airTempK = _airTempC + 273.15;
+    // _initialOrganicCarbon is configured in g/kg; SoilLayer carbon pools are in kg/m³.
+    final topSocKgM3 = (_initialOrganicCarbon * bulkDensity / 1000.0).clamp(
+      0.5,
+      500.0,
+    );
+    final topPom = (topSocKgM3 * 0.10).clamp(0.2, topSocKgM3 * 0.5);
+    final topMaom = (topSocKgM3 - topPom).clamp(0.0, 500.0);
 
     // Build a realistic 3-horizon profile (A1, B1, C1) so hydrology, root
     // growth, and leaching behave identically to built-in scenarios.
@@ -207,39 +220,63 @@ class _ScenarioBuilderScreenState extends ConsumerState<ScenarioBuilderScreen>
       final index = entry.key;
       final layer = entry.value;
       if (index == 0) {
+        final topWater = _initialWater.clamp(topVg.thetaR + 0.01, porosity - 0.01);
+        final topHeatCapacity =
+            (1.0 - porosity) * 1.94e6 + topWater * 4.186e6;
         return layer.copyWith(
           kSat: kSat,
           porosity: porosity,
-          vgAlpha: vgAlpha,
+          thetaR: topVg.thetaR,
+          vgAlpha: topVg.alpha,
+          vgN: topVg.n,
           bulkDensity: bulkDensity,
           clayFraction: clayFraction,
           sandFraction: sandFraction,
           siltFraction: siltFraction,
-          waterContent: _initialWater.clamp(0.05, porosity - 0.01),
+          waterContent: topWater,
           temperature: airTempK,
+          heatCapacity: topHeatCapacity,
           ph: _initialPh,
           nitrateContent: _initialNitrate,
-          organicCarbon: _initialOrganicCarbon,
-          stableCarbon: _initialOrganicCarbon * 0.9,
-          mineralAssociatedOrganicMatter: _initialOrganicCarbon * 0.9,
-          particulateOrganicMatter: (_initialOrganicCarbon * 0.1).clamp(
-            0.2,
-            10.0,
-          ),
+          nitrogenContent: _initialNitrate + layer.ammoniumContent,
+          organicCarbon: topSocKgM3,
+          particulateOrganicMatter: topPom,
+          labileCarbon: topPom,
+          mineralAssociatedOrganicMatter: topMaom,
+          stableCarbon: topMaom,
         );
       }
       final subPorosity = (porosity - 0.04 * index).clamp(0.32, 0.48);
+      final rawClay = (clayFraction + 0.05 * index).clamp(0.05, 0.65);
+      final rawSand = (sandFraction - 0.04 * index).clamp(0.10, 0.85);
+      final rawSilt = siltFraction.clamp(0.0, 1.0);
+      final texSum = rawClay + rawSand + rawSilt;
+      final subClay = rawClay / texSum;
+      final subSand = rawSand / texSum;
+      final subSilt = (1.0 - subClay - subSand).clamp(0.0, 1.0);
+      final subVg = BiophysicsUtils.getVGParams(
+        BiophysicsUtils.getSoilTextureClass(subSand, subSilt, subClay),
+      );
+      final subWater = (_initialWater + 0.04 * index).clamp(
+        subVg.thetaR + 0.01,
+        subPorosity - 0.01,
+      );
+      final subBulkDensity = (bulkDensity + 120.0 * index).clamp(1100.0, 1850.0);
+      final subHeatCapacity =
+          (1.0 - subPorosity) * 1.94e6 + subWater * 4.186e6;
       return layer.copyWith(
         kSat: kSat * (index == 1 ? 0.5 : 0.25),
         porosity: subPorosity,
-        clayFraction: (clayFraction + 0.05 * index).clamp(0.05, 0.65),
-        sandFraction: (sandFraction - 0.04 * index).clamp(0.10, 0.85),
-        siltFraction: siltFraction,
-        waterContent: (_initialWater + 0.04 * index).clamp(
-          0.08,
-          subPorosity - 0.01,
-        ),
+        thetaR: subVg.thetaR,
+        vgAlpha: subVg.alpha,
+        vgN: subVg.n,
+        bulkDensity: subBulkDensity,
+        clayFraction: subClay,
+        sandFraction: subSand,
+        siltFraction: subSilt,
+        waterContent: subWater,
         temperature: (airTempK - 2.0 * index).clamp(275.15, 315.15),
+        heatCapacity: subHeatCapacity,
         ph: (_initialPh + 0.25 * index).clamp(4.5, 8.5),
       );
     }).toList();

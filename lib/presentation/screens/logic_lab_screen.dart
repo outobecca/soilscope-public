@@ -422,7 +422,7 @@ class _LogicLabScreenState extends ConsumerState<LogicLabScreen> {
       'θs': fixed(layer?.porosity ?? 0, 3),
       'pH': fixed(layer?.ph ?? 0, 2),
       'Eh': '${fixed(layer?.redoxPotential ?? 0, 0)} mV',
-      'O₂': '${fixed(layer?.oxygenContent ?? 0, 1)} mg/L',
+      'O₂': '${fixed(layer?.oxygenContent ?? 0, 2)} mol/m³',
       'Temp': '${fixed((layer?.temperature ?? 273.15) - 273.15, 1)} °C',
       'NH₄⁺': '${fixed(layer?.ammoniumContent ?? 0, 1)} mg/kg',
       'NO₃⁻': '${fixed(layer?.nitrateContent ?? 0, 1)} mg/kg',

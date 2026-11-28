@@ -91,8 +91,16 @@ class ScientificOverlaysComponent extends Component
       state.profile.layers,
     );
 
-    // Draw water table indicator constrained to the soil column
-    _drawWaterTable(canvas, zoom, surfaceY, soilX, soilWidth, soilHeight);
+    // Draw water table indicator derived from actual horizon saturation
+    _drawWaterTable(
+      canvas,
+      zoom,
+      surfaceY,
+      soilX,
+      soilWidth,
+      soilHeight,
+      state.profile.layers,
+    );
 
     // Draw surface boundary label (Z=0) pinned to the marker position
     _drawSurfaceLabel(canvas, surfaceY, markerX);
@@ -119,7 +127,6 @@ class ScientificOverlaysComponent extends Component
     double time,
     List<dynamic> layers,
   ) {
-    final activeLayers = layers.take(2).toList();
     final double thickness = game.activeProfileThickness;
     final double scaleY = soilHeight / thickness;
     final visible = _visibleWorldRect;
@@ -128,31 +135,38 @@ class ScientificOverlaysComponent extends Component
     double currentY = surfaceY;
     _boundaryPaint.strokeWidth = 0.8 / zoom;
 
-    for (int i = 0; i < activeLayers.length; i++) {
-      final layer = activeLayers[i];
+    for (int i = 0; i < layers.length; i++) {
+      final layer = layers[i];
       final double layerHeight = layer.thickness * scaleY;
       final double bottomY = currentY + layerHeight;
 
-      // Draw dashed boundary within the soil column
-      _drawDashedHorizontalLine(
-        canvas,
-        bottomY,
-        soilX,
-        soilX + soilWidth,
-        _boundaryPaint,
-        8 / zoom,
-        8 / zoom,
-        time,
-      );
+      // Draw dashed boundary between horizons (skip bottom of profile)
+      if (i < layers.length - 1) {
+        _drawDashedHorizontalLine(
+          canvas,
+          bottomY,
+          soilX,
+          soilX + soilWidth,
+          _boundaryPaint,
+          8 / zoom,
+          8 / zoom,
+          time,
+        );
+      }
 
       // Label on the visible right side of the soil column. Right-aligning
       // the painter keeps long localized horizon names inside the column.
-      final horizonName = i == 0
-          ? game.l10n.topsoilHorizon
-          : game.l10n.subsoilHorizon;
-      final label = i == 0
-          ? 'O/A: ${horizonName.toUpperCase()}'
-          : 'B: ${horizonName.toUpperCase()}';
+      final String label;
+      if (i == 0) {
+        label = 'O/A: ${game.l10n.topsoilHorizon.toUpperCase()}';
+      } else if (i == 1) {
+        label = 'B: ${game.l10n.subsoilHorizon.toUpperCase()}';
+      } else {
+        final name = (layer.name as String).isNotEmpty
+            ? (layer.name as String)
+            : (layer.id as String);
+        label = 'C: ${name.toUpperCase()}';
+      }
       final tp = _textPainter(
         label,
         color: Colors.white.withValues(alpha: 0.35),
@@ -175,7 +189,6 @@ class ScientificOverlaysComponent extends Component
     double markerX,
     List<dynamic> layers,
   ) {
-    final activeLayers = layers.take(2).toList();
     final double thickness = game.activeProfileThickness;
     final double scaleY = soilHeight / thickness;
 
@@ -186,7 +199,7 @@ class ScientificOverlaysComponent extends Component
     // Draw 0cm marker on the visible depth rail.
     _drawMarker(canvas, "0cm", currentY, markerX, _markerPaint, zoom);
 
-    for (var layer in activeLayers) {
+    for (var layer in layers) {
       currentY += layer.thickness * scaleY;
       final depthCm = (layer.depth + layer.thickness) * 100;
       _drawMarker(
@@ -379,15 +392,39 @@ class ScientificOverlaysComponent extends Component
     double soilX,
     double soilWidth,
     double soilHeight,
+    List<dynamic> layers,
   ) {
+    final double thickness = game.activeProfileThickness;
+    if (thickness <= 0 || layers.isEmpty) return;
+    final double scaleY = soilHeight / thickness;
+
+    // Locate the shallowest near-saturated horizon (saturation >= 85%).
+    // Hide the water-table overlay when the entire profile is unsaturated.
+    double? waterTableY;
+    double currentY = surfaceY;
+    for (final layer in layers) {
+      final double layerHeight = (layer.thickness as double) * scaleY;
+      final double porosity = layer.porosity as double;
+      final double sat = porosity > 0
+          ? ((layer.waterContent as double) / porosity).clamp(0.0, 1.0)
+          : 0.0;
+      if (sat >= 0.85) {
+        final double frac = ((1.0 - sat) / 0.15).clamp(0.0, 1.0);
+        waterTableY = currentY + layerHeight * frac * 0.5;
+        break;
+      }
+      currentY += layerHeight;
+    }
+    if (waterTableY == null) return;
+
     final l = game.l10n;
-    final waterTableY = surfaceY + soilHeight * 0.55;
+    final double bandHeight = math.max(0.0, (surfaceY + soilHeight) - waterTableY);
     canvas.drawRect(
       Rect.fromLTWH(
         backgroundX,
         waterTableY,
         backgroundWidth,
-        soilHeight * 0.15,
+        bandHeight,
       ),
       _waterFillPaint,
     );

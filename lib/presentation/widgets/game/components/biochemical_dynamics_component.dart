@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../domain/models/plant.dart';
 import '../../../../domain/solvers/particle_physics_solver.dart';
 import 'rhizosphere_hotspot_component.dart';
-import 'molecule_particle_component.dart';
 import 'bubble_component.dart';
 import 'molecule_renderer.dart';
 import 'scene_coordinate_mapper.dart';
@@ -245,15 +244,13 @@ class BiochemicalDynamicsComponent extends Component
       final layerY = surfaceY + (layer.depth / 1.0) * soilHeight;
 
       // --- 1. NITRIFICATION TRANSFORMATION (NH4 -> NO3) ---
-      // Localized to microbial hotspots and rhizosphere. Use the actual
-      // substrate flux instead of a fixed threshold so low-rate layers can
-      // still animate, then scale by the scenario's process emphasis.
-      final nitrificationSignal =
-          layer.ammoniumContent * layer.nitrificationRate;
+      // layer.nitrificationRate is already a physical flux [mg N/kg/s]
+      // computed by NitrogenCycleModel (do not multiply by ammoniumContent again).
+      final nitrificationSignal = layer.nitrificationRate;
       final nitrificationChance =
-          (nitrificationSignal * 1e5 * dt * (0.5 + 2.0 * process.nitrification))
+          (nitrificationSignal * 1e4 * dt * (0.5 + 2.0 * process.nitrification))
               .clamp(0.0, 0.2);
-      if (nitrificationSignal > 1e-10 &&
+      if (nitrificationSignal > 1e-9 &&
           _random.nextDouble() < nitrificationChance) {
         double rx;
         double ry;
@@ -298,16 +295,15 @@ class BiochemicalDynamicsComponent extends Component
       }
 
       // --- 2. DENITRIFICATION TRANSFORMATION (NO3 -> N2O) ---
-      // Focused on rhizosphere where anaerobic microsites occur
-      final denitrificationSignal =
-          layer.nitrateContent * layer.denitrificationRate;
+      // layer.denitrificationRate is already a physical flux [mg N/kg/s].
+      final denitrificationSignal = layer.denitrificationRate;
       final denitrificationChance =
           (denitrificationSignal *
-                  2e5 *
+                  2e4 *
                   dt *
                   (0.5 + 2.0 * process.denitrification))
               .clamp(0.0, 0.2);
-      if (denitrificationSignal > 1e-10 &&
+      if (denitrificationSignal > 1e-9 &&
           _random.nextDouble() < denitrificationChance) {
         final plant = state.plants.firstOrNull;
         final centerX = plant != null
@@ -746,7 +742,7 @@ class BiochemicalDynamicsComponent extends Component
     final worldWidth = SoilScopeGame.soilColumnWidth;
     final surfaceY = game.soilSurfaceY;
     final plant = state.plants.first;
-    final transpirationActivity = (plant.actualTranspiration * 200000.0).clamp(
+    final transpirationActivity = (plant.actualTranspiration * 1e7).clamp(
       0.0,
       1.5,
     );
@@ -780,9 +776,7 @@ class BiochemicalDynamicsComponent extends Component
       }
     }
 
-    final existingCount = game.world.children
-        .query<MoleculeParticleComponent>()
-        .length;
+    final existingCount = game.moleculePool?.activeCount ?? 0;
     if (existingCount > 35) return; // REDUCED: from 80
 
     // REDUCED: Decreased spawn frequency for better visibility

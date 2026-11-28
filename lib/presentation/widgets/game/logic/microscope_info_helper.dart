@@ -60,37 +60,38 @@ class MicroscopeInfoHelper {
     final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
     final tempC = topLayer.temperature - 273.15;
     final transpMmH = plant.actualTranspiration * 3.6e6;
+    final turgorPct = ((plant.turgorPressure / 0.8) * 100.0).clamp(0.0, 100.0);
 
     return switch (type) {
       MagnifierType.apicalMeristem => [
         (label: l.heightLabel, value: '${(plant.height * 100).toStringAsFixed(1)} cm'),
-        (label: l.turgorLabel, value: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%'),
-        (label: 'PAR', value: '${state.solarRadiation.toStringAsFixed(0)} W/m²'),
+        (label: l.turgorLabel, value: '${turgorPct.toStringAsFixed(0)}%'),
+        (label: 'PAR', value: '${state.par.toStringAsFixed(0)} µmol/m²s'),
       ],
       MagnifierType.leaf => [
-        (label: l.turgorLabel, value: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%'),
+        (label: l.turgorLabel, value: '${turgorPct.toStringAsFixed(0)}%'),
         (label: 'gs', value: '${plant.stomatalConductance.toStringAsFixed(2)} mol/m²s'),
         (label: l.laiLabel, value: plant.lai.toStringAsFixed(2)),
       ],
       MagnifierType.stem => [
         (label: 'Ψ_leaf', value: '${plant.psiLeaf.toStringAsFixed(2)} MPa'),
         (label: l.fluxLabel, value: '${transpMmH.toStringAsFixed(2)} mm/h'),
-        (label: l.turgorLabel, value: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%'),
+        (label: l.turgorLabel, value: '${turgorPct.toStringAsFixed(0)}%'),
       ],
       MagnifierType.root => [
         (label: 'θ', value: '${(topLayer.waterContent * 100).toStringAsFixed(0)}%'),
         (label: l.rootNodes, value: '${plant.rootSystem.length}'),
-        (label: l.turgorLabel, value: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%'),
+        (label: l.turgorLabel, value: '${turgorPct.toStringAsFixed(0)}%'),
       ],
       MagnifierType.rhizosphere => [
         (label: l.phLabel, value: topLayer.ph.toStringAsFixed(2)),
         (label: 'Eh', value: '${topLayer.redoxPotential.toStringAsFixed(0)} mV'),
-        (label: l.microbes, value: '${topLayer.microbialBiomass.toStringAsFixed(1)} kg/m³'),
+        (label: l.microbes, value: '${topLayer.microbialBiomass.toStringAsFixed(1)} mg C/kg'),
       ],
       MagnifierType.microbe => [
         (label: l.co2Label, value: '${topLayer.co2Content.toStringAsFixed(3)} mol/m³'),
         (label: l.temperature, value: '${tempC.toStringAsFixed(1)} °C'),
-        (label: l.microbes, value: '${topLayer.microbialBiomass.toStringAsFixed(1)} kg/m³'),
+        (label: l.microbes, value: '${topLayer.microbialBiomass.toStringAsFixed(1)} mg C/kg'),
       ],
       MagnifierType.soilStructure => [
         (label: l.stability, value: '${(topLayer.aggregateStability * 100).toStringAsFixed(0)}%'),
@@ -112,6 +113,7 @@ class MicroscopeInfoHelper {
     final magLevel = getMagnificationLevel(type);
     final tempC = topLayer.temperature - 273.15;
     final transpMmH = plant.actualTranspiration * 3.6e6;
+    final turgorPct = ((plant.turgorPressure / 0.8) * 100.0).clamp(0.0, 100.0);
 
     String title;
     String desc;
@@ -125,9 +127,9 @@ class MicroscopeInfoHelper {
         formula = 'd(Cell)/dt = μ · N · P';
         stats = {
           l.heightLabel: '${(plant.height * 100).toStringAsFixed(1)} cm',
-          l.turgorLabel: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%',
-          'PAR': '${state.solarRadiation.toStringAsFixed(0)} W/m²',
-          l.rateLabel: plant.turgorPressure > 0.6
+          l.turgorLabel: '${turgorPct.toStringAsFixed(0)}%',
+          'PAR': '${state.par.toStringAsFixed(0)} µmol/m²s',
+          l.rateLabel: plant.turgorPressure > 0.5
               ? l.activeGrowth
               : l.stressedState,
         };
@@ -138,7 +140,7 @@ class MicroscopeInfoHelper {
         desc = l.plantCanopyDesc;
         formula = '6 CO₂ + 6 H₂O + hν → C₆H₁₂O₆ + 6 O₂';
         stats = {
-          l.turgorLabel: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%',
+          l.turgorLabel: '${turgorPct.toStringAsFixed(0)}%',
           'gs': '${plant.stomatalConductance.toStringAsFixed(2)} mol/m²s',
           l.heightLabel: '${(plant.height * 100).toStringAsFixed(1)} cm',
           l.laiLabel: plant.lai.toStringAsFixed(2),
@@ -152,7 +154,7 @@ class MicroscopeInfoHelper {
         stats = {
           'Ψ_leaf': '${plant.psiLeaf.toStringAsFixed(2)} MPa',
           l.fluxLabel: '${transpMmH.toStringAsFixed(2)} mm/h',
-          l.turgorPressure: '${(plant.turgorPressure * 100).toStringAsFixed(0)} %',
+          l.turgorPressure: '${turgorPct.toStringAsFixed(0)} %',
           l.roleLabel: l.transport,
         };
         break;
@@ -164,7 +166,7 @@ class MicroscopeInfoHelper {
         stats = {
           'θ': '${(topLayer.waterContent * 100).toStringAsFixed(0)}%',
           l.rootNodes: plant.rootSystem.length.toString(),
-          l.turgorLabel: '${(plant.turgorPressure * 100).toStringAsFixed(0)}%',
+          l.turgorLabel: '${turgorPct.toStringAsFixed(0)}%',
           l.processLabel: l.uptake,
         };
         break;
@@ -174,7 +176,7 @@ class MicroscopeInfoHelper {
         desc = l.rhizosphereDesc;
         formula = 'C_exudate → Microbe_biomass + Enzymes';
         stats = {
-          l.microbialBiomassLabel: '${topLayer.microbialBiomass.toStringAsFixed(1)} kg/m³',
+          l.microbialBiomassLabel: '${topLayer.microbialBiomass.toStringAsFixed(1)} mg C/kg',
           l.phLabel: topLayer.ph.toStringAsFixed(2),
           'Eh': '${topLayer.redoxPotential.toStringAsFixed(0)} mV',
           l.bioActivityLabel: topLayer.redoxPotential > 400 ? l.active : l.inhibited,
@@ -188,7 +190,7 @@ class MicroscopeInfoHelper {
         stats = {
           l.co2Label: '${topLayer.co2Content.toStringAsFixed(3)} mol/m³',
           l.temperature: '${tempC.toStringAsFixed(1)} °C',
-          l.microbialBiomassLabel: '${topLayer.microbialBiomass.toStringAsFixed(1)} kg/m³',
+          l.microbialBiomassLabel: '${topLayer.microbialBiomass.toStringAsFixed(1)} mg C/kg',
           l.processLabel: l.metabolismLabel,
         };
         break;

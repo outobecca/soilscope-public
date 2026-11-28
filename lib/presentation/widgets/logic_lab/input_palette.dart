@@ -342,7 +342,7 @@ final Map<String, List<InputDefinition>> inputCategories = {
       operation: 'mic_bio',
       label: 'Mic. biomassa',
       description: 'Mikrobinen biomassa',
-      unit: 'kg/m³',
+      unit: 'mg C/kg',
       icon: Icons.bubble_chart,
       color: CPKStandards.colorMicrobeZone,
     ),

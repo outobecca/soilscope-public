@@ -83,7 +83,7 @@ class SPACConnectionLinesComponent extends Component
     );
 
     // 2. Canopy → Root collar (Xylem/Phloem transport — blue/green)
-    final transpirationRate = (state.plant.waterUptake / 5.0).clamp(0.1, 1.0);
+    final transpirationRate = (plant.actualTranspiration * 1e7).clamp(0.1, 1.0);
     _drawDashedConnection(
       canvas,
       canopyTop.toOffset(),

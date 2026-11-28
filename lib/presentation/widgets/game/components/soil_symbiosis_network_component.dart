@@ -587,11 +587,16 @@ class SoilSymbiosisNetworkComponent extends PositionComponent
     for (int i = 0; i < count; i++) {
       final t = (time * speed + (i / count)) % 1.0;
 
-      // Routing Logic:
-      // 1. Nutrients (P, N) -> Flow TOWARDS Root Tip
-      // 2. Carbon (C) -> Flow AWAY from Root Tip (to Fungi/Microbes)
-      final bool isTargetingRoot = edge.b.type == 'root_tip';
-      final progress = isTargetingRoot ? t : (1.0 - t);
+      // Routing Logic (edges expand from root-proximal edge.a toward soil edge.b):
+      // 1. Carbon (C) -> flows AWAY from root (a -> b)
+      // 2. Nutrients (P, N, H2O) -> flow TOWARDS root (b -> a)
+      // 3. Default overview -> alternating bidirectional C (amber) <-> P (orange/purple)
+      final bool isCarbonPulse =
+          activeCycle == ObservationCycle.carbon ||
+          (activeCycle == ObservationCycle.none && ((edge.seed + i) % 2 == 0));
+      final bool bIsRoot = edge.b.type == 'root_tip';
+      final bool flowsFromAToB = isCarbonPulse ? !bIsRoot : bIsRoot;
+      final progress = flowsFromAToB ? t : (1.0 - t);
 
       final tangent = m.getTangentForOffset(m.length * progress);
       if (tangent != null) {
@@ -603,7 +608,7 @@ class SoilSymbiosisNetworkComponent extends PositionComponent
           case ObservationCycle.water: pColor = CPKStandards.colorO; break;
           case ObservationCycle.phosphorus: pColor = CPKStandards.colorP; break;
           default:
-            pColor = isTargetingRoot ? CPKStandards.colorP : Colors.amberAccent;
+            pColor = isCarbonPulse ? Colors.amberAccent : CPKStandards.colorP;
         }
         
         // BOOST: Glow and size if flowMode is active

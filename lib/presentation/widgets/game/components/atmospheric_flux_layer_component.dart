@@ -69,7 +69,7 @@ class AtmosphericFluxLayerComponent extends Component
         endOffset: Offset(120 * side, -120),
         position: canopyPos,
         size: Vector2(180, 80),
-        fluxValue: plant.actualTranspiration * 1e6,
+        fluxValue: (plant.actualTranspiration * 5e7).clamp(0.0, 2.0),
         priority: 110,
       );
       _upsert(
@@ -89,7 +89,10 @@ class AtmosphericFluxLayerComponent extends Component
     final layers = state.profile.layers;
     final topLayer = layers.isNotEmpty ? layers.first : null;
     final soilCo2Flux = topLayer != null
-        ? ((topLayer.co2Content - 0.016).clamp(0.0, 2.0) / 0.5).clamp(0.0, 2.0)
+        ? ((topLayer.co2Content - state.atmCO2).clamp(0.0, 2.0) / 0.5).clamp(
+            0.0,
+            2.0,
+          )
         : 0.0;
     final soilO2Flux = topLayer != null
         ? ((8.5 - topLayer.oxygenContent).clamp(0.0, 8.5) / 4.0).clamp(0.0, 2.0)

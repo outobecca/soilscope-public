@@ -792,12 +792,16 @@ class XpLevelPanelWidget extends StatelessWidget {
         return l10n.objectiveProduceBiomass;
       case 'clay_health':
         return l10n.objectiveRestoreHealth;
+      case 'leach_protect':
       case 'leaching_prevention':
         return l10n.objectivePreventLeaching;
+      case 'leach_yield':
       case 'yield_target':
         return l10n.objectiveReachYield;
+      case 'lock_carbon':
       case 'nitrogen_unlock':
         return l10n.objectiveUnlockNitrogen;
+      case 'lock_growth':
       case 'crop_vitality':
         return l10n.objectiveCropVitality;
       case 'wet_yield':

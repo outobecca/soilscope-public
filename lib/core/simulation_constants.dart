@@ -53,8 +53,8 @@ class SimulationConstants {
   static const double processLabelInterval = 4.0;
 
   /// Absorbed PAR at which the photosynthesis label reaches full strength
-  /// [W/m²]. A developing canopy absorbs far less than incident sunlight.
-  static const double photosynthesisLabelFullScale = 50.0;
+  /// [µmol m⁻² s⁻¹]. A developing canopy absorbs far less than incident sunlight.
+  static const double photosynthesisLabelFullScale = 230.0;
 
   // ============ PARTICLE PHYSICS ============
 

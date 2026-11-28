@@ -231,6 +231,7 @@ class PhotosynthesisIndicatorComponent extends Component
       );
       anchorScreen = game.worldToScreen(anchorWorld).toOffset();
     }
+    final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
     game.ref
         .read(uIStateProvider.notifier)
         .setHoverInfo(
@@ -238,8 +239,9 @@ class PhotosynthesisIndicatorComponent extends Component
             title: l.photosynthesis.toUpperCase(),
             description: l.photosynthesisDesc,
             stats: {
+              l.absorbedPar: '${plant.absorbedPAR.toStringAsFixed(0)} µmol/m²s',
+              'gs': '${plant.stomatalConductance.toStringAsFixed(2)} mol/m²s',
               l.processLabel: l.c3Pathway,
-              l.efficiencyLabel: l.rubiscoLimited,
               l.productLabel: l.sugarCompound,
             },
             isPinned: pinned,

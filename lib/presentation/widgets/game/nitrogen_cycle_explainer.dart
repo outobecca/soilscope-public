@@ -32,12 +32,24 @@ class NitrogenPoolTotals {
     var ammonium = 0.0;
     var nitrate = 0.0;
     var nitrousOxide = 0.0;
+    var totalThickness = 0.0;
     for (final layer in layers) {
+      final w = layer.thickness > 0 ? layer.thickness : 0.0;
+      totalThickness += w;
       organic +=
-          layer.organicNitrogen + layer.maomNitrogen + layer.microbialNitrogen;
-      ammonium += layer.ammoniumContent;
-      nitrate += layer.nitrateContent;
-      nitrousOxide += layer.nitrousOxideContent;
+          (layer.organicNitrogen +
+              layer.maomNitrogen +
+              layer.microbialNitrogen) *
+          w;
+      ammonium += layer.ammoniumContent * w;
+      nitrate += layer.nitrateContent * w;
+      nitrousOxide += layer.nitrousOxideContent * w;
+    }
+    if (totalThickness > 0) {
+      organic /= totalThickness;
+      ammonium /= totalThickness;
+      nitrate /= totalThickness;
+      nitrousOxide /= totalThickness;
     }
     return NitrogenPoolTotals(
       organic: organic,

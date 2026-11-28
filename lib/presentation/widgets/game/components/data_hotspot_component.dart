@@ -181,7 +181,7 @@ class DataHotspotComponent extends CircleComponent
           break;
         case 'O2': 
           value = layer.oxygenContent.toStringAsFixed(2);
-          unit = "mol/m³ Dissolved";
+          unit = "mol/m³ (Soil Air)";
           break;
         case 'POM-N': 
           value = layer.organicNitrogen.toStringAsFixed(1);
@@ -196,8 +196,8 @@ class DataHotspotComponent extends CircleComponent
           unit = "mg/kg (Associated)";
           break;
         case 'Urease':
-          value = layer.nitrificationRate.toStringAsFixed(3); // Placeholder proxy
-          unit = "μmol/min/g";
+          value = (layer.nitrificationRate * 3600.0).toStringAsFixed(3);
+          unit = "mg N/kg/h";
           break;
         case 'Cellulase':
           value = (layer.particulateOrganicMatter * 0.05).toStringAsFixed(2);
@@ -269,7 +269,7 @@ class DataHotspotComponent extends CircleComponent
         case 'NH4+' || 'NH₄⁺': return (layer.ammoniumContent / 30.0).clamp(0.0, 1.0);
         case 'P': return (layer.phosphateContent / 20.0).clamp(0.0, 1.0);
         case 'K': return (layer.potassiumContent / 200.0).clamp(0.0, 1.0);
-        case 'MAOM-N': return (layer.maomNitrogen / 100.0).clamp(0.0, 1.0);
+        case 'MAOM-N': return (layer.maomNitrogen / 500.0).clamp(0.0, 1.0);
         case 'SOM': return (layer.organicMatterContent / 0.1).clamp(0.0, 1.0);
         default: return 0.5;
       }

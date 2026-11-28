@@ -92,7 +92,7 @@ class LogicEvaluator {
   /// - org_c: Orgaaninen hiili
   /// - pom: Partikkelimainen orgaaninen aines (POM)
   /// - maom: Mineraaleihin sitoutunut org. aines (MAOM)
-  /// - mic_bio: Mikrobinen biomassa (kg/m³)
+  /// - mic_bio: Mikrobinen biomassa (mg C/kg)
   ///
   /// **Kaasut:**
   /// - o2: Happipitoisuus (mol/m³)
@@ -166,6 +166,14 @@ class LogicEvaluator {
         return layer.redoxPotential / (59.16 * tempScale);
       case 'redox_eh':
         return layer.redoxPotential; // mV
+      case 'redox_ratio':
+        // Invert Nernst equation around standard O2/H2O pe0(pH 7) = 13.75, n = 4
+        // so the live Eh slider (including anaerobic Eh < 0 mV) round-trips
+        // accurately through the Redox(pe0, ratio, n) node.
+        final tempScale = (layer.temperature / 298.15).clamp(0.5, 1.5);
+        final peLive = layer.redoxPotential / (59.16 * tempScale);
+        final exponent = (4.0 * (13.75 - peLive)).clamp(-120.0, 120.0);
+        return pow(10.0, exponent).toDouble();
       case 'ec':
         return layer.ec;
       case 'cec':
@@ -224,6 +232,9 @@ class LogicEvaluator {
         return layer.co2Content;
       case 'co2_atm':
         return state.atmCO2;
+      case 'co2_ppm':
+        // Ideal gas conversion at ~20°C / 1 atm: 1 mol/m³ ≈ 24,390 ppm (41 mol air/m³).
+        return state.atmCO2 * 1e6 / 41.0;
 
       // === RAKENNE ===
       case 'clay':
@@ -257,16 +268,23 @@ class LogicEvaluator {
       case 'psi_leaf':
         return state.plant.psiLeaf;
       case 'n_uptake':
-        return state.plant.nitrogenUptake;
+        // Convert mg/s to mg/d (* 86,400) to match InputPalette unit label.
+        return state.plant.nitrogenUptake * 86400.0;
       case 'h2o_uptake':
         // Convert m/s to mm/d (* 86,400,000) to match InputPalette unit label.
         return state.plant.waterUptake * 86400000.0;
+      case 'gs':
+        return state.plant.stomatalConductance;
       case 'height':
         return state.plant.height;
       case 'age':
         return state.plant.age;
 
       // === YMPÄRISTÖ ===
+      case 'solar':
+        return state.solarRadiation;
+      case 'par':
+        return state.par;
       case 'precip':
         return state.precipitation;
       case 'air_temp':
