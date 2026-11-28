@@ -83,10 +83,10 @@ void particleIsolateEntry(ParticleIsolateBootstrap bootstrap) {
 
   List<Particle> particles = [];
   bool isRunning = false;
-  double minX = -7400;
-  double maxX = 8600;
-  double worldHeight = 1000;
-  double surfaceY = 450;
+  double minX = 0;
+  double maxX = 1200;
+  double worldHeight = 900;
+  double surfaceY = 630;
   double currentTemperature = 293.15;
   List<({double x, double y, int type})> currentHotspots = [];
   double currentFriction = 1.0;
@@ -279,13 +279,14 @@ class ParticlePhysicsIsolateManager {
   }
 
   bool _isWebRunning = false;
+  int _webLoopGeneration = 0;
   List<Particle> _webParticles = [];
   double _webLastTickTime = 0;
   double _webElapsedTime = 0;
-  double _webMinX = -7400;
-  double _webMaxX = 8600;
-  double _webWorldHeight = 1000;
-  double _webSurfaceY = 450;
+  double _webMinX = 0;
+  double _webMaxX = 1200;
+  double _webWorldHeight = 900;
+  double _webSurfaceY = 630;
 
   // Web environment state (mirrors native isolate environment)
   double _webTemperature = 293.15;
@@ -326,10 +327,12 @@ class ParticlePhysicsIsolateManager {
       _webSurfaceY = cmd.surfaceY;
       if (!_isWebRunning) {
         _isWebRunning = true;
-        _runWebLoop();
+        final generation = ++_webLoopGeneration;
+        _runWebLoop(generation);
       }
     } else if (cmd is StopParticles) {
       _isWebRunning = false;
+      _webLoopGeneration++;
     } else if (cmd is AddParticles) {
       for (final pData in cmd.newParticles) {
         if (pData.length < 7) continue;
@@ -378,9 +381,9 @@ class ParticlePhysicsIsolateManager {
     }
   }
 
-  void _runWebLoop() async {
+  void _runWebLoop(int generation) async {
     _webLastTickTime = DateTime.now().millisecondsSinceEpoch / 1000.0;
-    while (_isWebRunning) {
+    while (_isWebRunning && generation == _webLoopGeneration) {
       final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
       final dt = (now - _webLastTickTime).clamp(0.001, 0.1);
       _webLastTickTime = now;

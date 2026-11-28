@@ -23,7 +23,10 @@ class NitrogenCycleModel {
 
     // Convert labile carbon [kg C/m³] to [mg C/kg soil] for stoichiometric matching.
     final double rho = math.max(1.0, layer.bulkDensity);
-    final double labileCMgKg = (layer.labileCarbon * 1e6) / rho;
+    final double pomStart = layer.particulateOrganicMatter > 0.0
+        ? layer.particulateOrganicMatter
+        : layer.labileCarbon;
+    final double labileCMgKg = (pomStart * 1e6) / rho;
 
     // Environmental Factors
     final double fTemp = BiophysicsUtils.q10Factor(layer.temperature);
@@ -103,7 +106,7 @@ class NitrogenCycleModel {
     // Stoichiometry: 1 mg NO3-N reduced oxidizes ~0.8 mg Labile C
     // Convert mg C/kg back to kg C/m³ before subtracting from labileCarbon/POM.
     final double cOxidizedKgM3 = (nDenitrified * 0.8) * rho * 1e-6;
-    final double newLabileC = (layer.labileCarbon - cOxidizedKgM3).clamp(
+    final double newLabileC = (pomStart - cOxidizedKgM3).clamp(
       0.0,
       ModelConfig.of('particulateOrganicMatterMax'),
     );

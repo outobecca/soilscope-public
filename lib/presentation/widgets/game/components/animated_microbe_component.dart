@@ -104,7 +104,10 @@ class AnimatedMicrobeComponent extends PositionComponent
     super.update(dt);
 
     final state = game.simulationState;
-    if (state == null || !state.isRunning || state.profile.layers.isEmpty) {
+    if (state == null ||
+        !game.animationClock.isLive ||
+        !state.isRunning ||
+        state.profile.layers.isEmpty) {
       return;
     }
 

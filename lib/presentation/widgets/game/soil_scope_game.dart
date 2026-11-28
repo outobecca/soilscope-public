@@ -275,6 +275,18 @@ class SoilScopeGame extends FlameGame
       }
     }
 
+    // Synchronize the particle physics isolate domain with the canvas geometry.
+    try {
+      ref.read(simulationProvider.notifier).configureParticleDomain(
+            soilLeftX,
+            soilLeftX + simulationWidth,
+            logicalSize.y,
+            soilSurfaceY,
+          );
+    } catch (_) {
+      // Isolated test harnesses without a full Simulation provider ignore this.
+    }
+
     // Initial camera: centre the simulated plot, not the decorative margins.
     camera.viewfinder.anchor = Anchor.center;
     camera.viewfinder.position = Vector2(plotCenterX, logicalSize.y / 2);

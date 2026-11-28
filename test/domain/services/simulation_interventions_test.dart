@@ -203,6 +203,52 @@ void main() {
       expect(layer.waterContent, greaterThanOrEqualTo(layer.thetaR));
     });
 
+    test('manual weather overrides disable autoWeather and autoWeather clears solar override', () {
+      final host = _Host();
+
+      host.interventions.updateSolarRadiation(640.0);
+      host.interventions.setAutoWeather(true);
+      expect(host.state.autoWeather, isTrue);
+      expect(host.state.solarRadiationOverride, isNull);
+
+      host.interventions.setPrecipitation(15.0);
+      expect(host.state.autoWeather, isFalse);
+      expect(host.state.precipitation, 15.0);
+
+      host.interventions.setAutoWeather(true);
+      host.interventions.triggerHeatWave();
+      expect(host.state.autoWeather, isFalse);
+
+      host.interventions.setAutoWeather(true);
+      host.interventions.triggerFlashFlood();
+      expect(host.state.autoWeather, isFalse);
+    });
+
+    test('applyNutrients supports C, C-sta, and trace elements without losing pools', () {
+      final host = _Host();
+      final beforePom = host.state.profile.layers.first.particulateOrganicMatter;
+      final beforeMaom = host.state.profile.layers.first.mineralAssociatedOrganicMatter;
+
+      host.interventions.applyNutrients({'C': 2.0, 'C-sta': 3.0, 'Fe': 5.0});
+
+      final layer = host.state.profile.layers.first;
+      expect(layer.particulateOrganicMatter, closeTo(beforePom + 2.0, 1e-9));
+      expect(layer.labileCarbon, closeTo(beforePom + 2.0, 1e-9));
+      expect(layer.mineralAssociatedOrganicMatter, closeTo(beforeMaom + 3.0, 1e-9));
+      expect(layer.stableCarbon, closeTo(beforeMaom + 3.0, 1e-9));
+      expect(layer.traceElements['Fe'], closeTo(5.0, 1e-9));
+    });
+
+    test('porosity and thetaR edits maintain strict hydraulic invariant thetaR < porosity', () {
+      final host = _Host();
+
+      host.interventions.updateLayerParameter('A', 'porosity', 0.25);
+      host.interventions.updateLayerParameter('A', 'thetaR', 0.40);
+      final layer = host.state.profile.layers.first;
+      expect(layer.thetaR, lessThan(layer.porosity - 0.005));
+      expect(layer.waterContent, inInclusiveRange(layer.thetaR, layer.porosity));
+    });
+
     test('layer edits leave history mode and write once', () {
       final host = _Host();
 

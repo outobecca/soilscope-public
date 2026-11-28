@@ -68,7 +68,7 @@ class MolecularParticleFieldComponent extends Component
   @override
   void update(double dt) {
     super.update(dt);
-    if (game.simulationState?.isRunning == true) {
+    if (game.animationClock.isLive && game.simulationState?.isRunning == true) {
       final flowMode = game.ref.read(particleFlowModeProvider);
       final boost = flowMode ? 2.5 : 1.0;
 

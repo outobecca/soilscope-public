@@ -27,7 +27,9 @@ class EnzymeActivityComponent extends PositionComponent
   void update(double dt) {
     super.update(dt);
     final state = game.simulationState;
-    if (state == null || !state.isRunning) return;
+    if (state == null || !game.animationClock.isLive || !state.isRunning) {
+      return;
+    }
 
     // Spawning tied to microbial population and metabolic potential
     final totalBiomass = state.profile.layers.fold<double>(

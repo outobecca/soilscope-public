@@ -185,7 +185,10 @@ class MoleculeParticleComponent extends PositionComponent
   void update(double dt) {
     super.update(dt);
     if (_selectionPulse > 0) _selectionPulse -= dt * 2.0;
-    if (!(game.simulationState?.isRunning ?? false)) return;
+    if (!game.animationClock.isLive ||
+        !(game.simulationState?.isRunning ?? false)) {
+      return;
+    }
 
     final flowMode = game.ref.read(particleFlowModeProvider);
     final boost = flowMode ? 2.5 : 1.0;

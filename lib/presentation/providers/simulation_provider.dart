@@ -171,13 +171,6 @@ class Simulation extends _$Simulation {
     double timeScale = 1.0,
   }) {
     final weather = scenario?.weatherData;
-    final rawSolar = weather?['solar'];
-    // Default new interactive sessions to morning daylight (560 W/m², ~1176 PAR)
-    // when a scenario does not specify its own irradiance, so sun and
-    // photosynthesis are active immediately at startup.
-    final double initialSolar = rawSolar is num && rawSolar.isFinite
-        ? rawSolar.toDouble().clamp(0.0, 1200.0)
-        : 560.0;
     return BiophysicalState(
       profile: profile,
       plants: [seedPlant().copyWith(baseX: 0.5)],
@@ -203,7 +196,10 @@ class Simulation extends _$Simulation {
         min: 0.05,
         max: 1.0,
       ),
-      solarRadiationOverride: initialSolar,
+      // Keep solarRadiationOverride null by default so the natural diurnal
+      // solar cycle runs (starting at 09:00 morning daylight and scaled by
+      // scenario weatherData['solar']); manual PAR edits lock an override.
+      solarRadiationOverride: null,
       atmCO2: ModelConfig.of('atmCO2Default'),
       autoWeather: false,
       timeScale: timeScale,
@@ -258,7 +254,8 @@ class Simulation extends _$Simulation {
       uiState: state,
     );
     if (result.eventApplied) {
-      _runtime.updateEngineState(result.eventState);
+      // Send merged entry (preserving UI-owned controls) back to the isolate.
+      _runtime.updateEngineState(result.entry.copyWith(history: const []));
     }
     if (result.snapshotAdded) {
       _timeline.refresh();
@@ -426,13 +423,36 @@ class Simulation extends _$Simulation {
   Future<bool> loadLastState() async {
     final loadedState = await _persistence.load();
     if (loadedState != null) {
-      _timeline.clearAndAdd(SimulationTimeline.strip(loadedState));
-      state = loadedState.copyWith(history: _timeline.view);
+      _runtime.stop();
+      _runtime.particles.setParticles(const []);
+      final syncedProfile = loadedState.profile.copyWith(
+        layers: loadedState.profile.layers
+            .map((l) => l.withSyncedPools())
+            .toList(),
+      );
+      // Periodic auto-save can persist `isRunning: true`; always restore in a
+      // clean stopped state so MainSimulationScreen can start the isolates.
+      final restored = SimulationTimeline.strip(
+        loadedState.copyWith(
+          profile: syncedProfile,
+          isRunning: false,
+          isInitializing: false,
+        ),
+      );
+      _timeline.clearAndAdd(restored);
+      state = restored.copyWith(history: _timeline.view);
+      ref.read(uIStateProvider.notifier).resetInspection();
+      ref.read(simulationSessionProvider.notifier).resetForScenario();
       _syncIsolate();
       return true;
     }
     if (_timeline.length > 1) {
-      state = _timeline.last.copyWith(history: _timeline.view);
+      _runtime.stop();
+      state = _timeline.last.copyWith(
+        history: _timeline.view,
+        isRunning: false,
+        isInitializing: false,
+      );
       return true;
     }
     return false;
@@ -477,8 +497,9 @@ class Simulation extends _$Simulation {
 
   void loadScenario(Scenario scenario) {
     // Stop the current run first so the isolate cannot push frames from the
-    // previous scenario into the fresh one.
+    // previous scenario into the fresh one, and clear old visual particles.
     _runtime.stop();
+    _runtime.particles.setParticles(const []);
 
     final initial = SimulationTimeline.strip(
       _initialState(
@@ -551,13 +572,17 @@ class Simulation extends _$Simulation {
 
     _timeline.clearAndAddAll(computedHistory);
 
-    state = computedHistory.first.copyWith(
+    // Advance live state to the end of the pre-calculated run so resuming live
+    // ticks appends cleanly to the timeline without dropping snapshots.
+    state = computedHistory.last.copyWith(
       history: _timeline.view,
+      isRunning: false,
       isInitializing: false,
     );
+    _syncIsolate();
     ref
         .read(simulationSessionProvider.notifier)
-        .setViewTime(computedHistory.first.timeElapsed);
+        .setViewTime(computedHistory.last.timeElapsed);
     ref.read(simulationSessionProvider.notifier).setScrubbing(false);
 
     return true;
@@ -600,10 +625,10 @@ BiophysicalState displayedSimulationState(Ref ref) {
     final history = simState.history;
     if (history.isEmpty) return simState;
     final index = nearestHistorySnapshotIndex(history, session.viewTime);
-    // Keep the run's timeline on the displayed snapshot. Report and validation
-    // widgets need the full run history even while the visible values come
-    // from a historical snapshot; the stored timeline entries stay stripped.
-    return history[index].copyWith(history: history);
+    // Keep the run's timeline on the displayed snapshot, and force
+    // `isRunning: false` so read-only historical inspection never drives live
+    // animations or mutates engine pools.
+    return history[index].copyWith(history: history, isRunning: false);
   }
   return simState;
 }

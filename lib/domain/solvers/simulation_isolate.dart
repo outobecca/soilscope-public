@@ -31,35 +31,59 @@ BiophysicalState _sanitizeState(BiophysicalState state) {
   final layers = List<SoilLayer>.from(state.profile.layers);
   for (int i = 0; i < layers.length; i++) {
     var l = layers[i];
-    if (l.temperature.isNaN ||
-        l.waterContent.isNaN ||
-        l.ph.isNaN ||
-        l.ec.isNaN ||
-        l.oxygenContent.isNaN) {
+    if (!l.temperature.isFinite ||
+        !l.waterContent.isFinite ||
+        !l.ph.isFinite ||
+        !l.ec.isFinite ||
+        !l.oxygenContent.isFinite ||
+        !l.co2Content.isFinite ||
+        !l.redoxPotential.isFinite ||
+        !l.nitrateContent.isFinite ||
+        !l.ammoniumContent.isFinite) {
       stateClean = false;
       layers[i] = l.copyWith(
-        temperature: l.temperature.isNaN ? 293.15 : l.temperature,
-        waterContent: l.waterContent.isNaN ? l.porosity * 0.5 : l.waterContent,
-        ph: l.ph.isNaN ? 7.0 : l.ph,
-        ec: l.ec.isNaN ? 0.5 : l.ec,
-        oxygenContent: l.oxygenContent.isNaN
+        temperature: !l.temperature.isFinite ? 293.15 : l.temperature,
+        waterContent: !l.waterContent.isFinite
+            ? l.porosity * 0.5
+            : l.waterContent,
+        ph: !l.ph.isFinite ? 7.0 : l.ph,
+        ec: !l.ec.isFinite ? 0.5 : l.ec,
+        oxygenContent: !l.oxygenContent.isFinite
             ? BiophysicsUtils.atmO2Saturation
             : l.oxygenContent,
+        co2Content: !l.co2Content.isFinite ? 0.02 : l.co2Content,
+        redoxPotential: !l.redoxPotential.isFinite ? 400.0 : l.redoxPotential,
+        nitrateContent: !l.nitrateContent.isFinite ? 0.0 : l.nitrateContent,
+        ammoniumContent: !l.ammoniumContent.isFinite ? 0.0 : l.ammoniumContent,
       );
     }
   }
 
   final List<Plant> nextPlants = [];
   for (final plant in state.plants) {
-    if (plant.height.isNaN || plant.lai.isNaN || plant.turgorPressure.isNaN) {
+    if (!plant.height.isFinite ||
+        !plant.lai.isFinite ||
+        !plant.turgorPressure.isFinite ||
+        !plant.totalBiomass.isFinite ||
+        !plant.rootBiomass.isFinite ||
+        !plant.psiLeaf.isFinite ||
+        !plant.actualTranspiration.isFinite) {
       stateClean = false;
       nextPlants.add(
         plant.copyWith(
-          height: plant.height.isNaN ? 0.1 : plant.height,
-          lai: plant.lai.isNaN ? 0.1 : plant.lai,
-          turgorPressure: plant.turgorPressure.isNaN
+          height: !plant.height.isFinite ? 0.1 : plant.height,
+          lai: !plant.lai.isFinite ? 0.1 : plant.lai,
+          turgorPressure: !plant.turgorPressure.isFinite
               ? 0.8
               : plant.turgorPressure,
+          totalBiomass: !plant.totalBiomass.isFinite
+              ? 150.0
+              : plant.totalBiomass,
+          rootBiomass: !plant.rootBiomass.isFinite ? 60.0 : plant.rootBiomass,
+          psiLeaf: !plant.psiLeaf.isFinite ? -0.3 : plant.psiLeaf,
+          actualTranspiration: !plant.actualTranspiration.isFinite
+              ? 0.0
+              : plant.actualTranspiration,
         ),
       );
     } else {
@@ -69,25 +93,25 @@ BiophysicalState _sanitizeState(BiophysicalState state) {
 
   if (state.mycorrhizaState != null) {
     final ms = state.mycorrhizaState!;
-    if (ms.rootColonization.isNaN ||
-        ms.totalHyphalLength.isNaN ||
-        ms.fungalBiomass.isNaN) {
+    if (!ms.rootColonization.isFinite ||
+        !ms.totalHyphalLength.isFinite ||
+        !ms.fungalBiomass.isFinite) {
       stateClean = false;
       state = state.copyWith(
         mycorrhizaState: ms.copyWith(
-          rootColonization: ms.rootColonization.isNaN
+          rootColonization: !ms.rootColonization.isFinite
               ? 0.0
               : ms.rootColonization,
-          totalHyphalLength: ms.totalHyphalLength.isNaN
+          totalHyphalLength: !ms.totalHyphalLength.isFinite
               ? 0.0
               : ms.totalHyphalLength,
-          fungalBiomass: ms.fungalBiomass.isNaN ? 0.0 : ms.fungalBiomass,
+          fungalBiomass: !ms.fungalBiomass.isFinite ? 0.0 : ms.fungalBiomass,
         ),
       );
     }
   }
 
-  if (state.score.totalSoilHealth.isNaN) {
+  if (!state.score.totalSoilHealth.isFinite) {
     stateClean = false;
     state = state.copyWith(score: const SustainabilityScore());
   }
@@ -170,10 +194,10 @@ class SimulationIsolateManager {
   final List<SimulationCommand> _pendingCommands = [];
 
   // Web fallback properties
-  Timer? _webTimer;
   BiophysicalState? _currentState;
   double _precipitation = 0.0;
   bool _isWebRunning = false;
+  int _webLoopGeneration = 0;
 
   final StreamController<BiophysicalState> _stateController =
       StreamController<BiophysicalState>.broadcast();
@@ -236,9 +260,9 @@ class SimulationIsolateManager {
     }
   }
 
-  void _runWebLoop() async {
-    debugLog('[SimulationIsolateManager] _runWebLoop: starting loop');
-    while (_isWebRunning) {
+  void _runWebLoop(int generation) async {
+    debugLog('[SimulationIsolateManager] _runWebLoop: starting loop #$generation');
+    while (_isWebRunning && generation == _webLoopGeneration) {
       if (_currentState != null) {
         if (kDebugMode) {
           debugLog(
@@ -255,6 +279,7 @@ class SimulationIsolateManager {
             dt,
             precipitation: _precipitation,
           );
+          if (!_isWebRunning || generation != _webLoopGeneration) break;
           _currentState = _sanitizeState(nextState);
           if (!_stateController.isClosed) {
             _stateController.add(_currentState!);
@@ -274,7 +299,7 @@ class SimulationIsolateManager {
       }
       await Future.delayed(const Duration(milliseconds: 200));
     }
-    debugLog('[SimulationIsolateManager] _runWebLoop: loop EXITED');
+    debugLog('[SimulationIsolateManager] _runWebLoop: loop #$generation EXITED');
   }
 
   void _processWebCommand(SimulationCommand cmd) {
@@ -284,11 +309,13 @@ class SimulationIsolateManager {
       );
       if (!_isWebRunning) {
         _isWebRunning = true;
-        _runWebLoop();
+        final generation = ++_webLoopGeneration;
+        _runWebLoop(generation);
       }
     } else if (cmd is StopCommand) {
       debugLog('[SimulationIsolateManager] processWebCommand: StopCommand');
       _isWebRunning = false;
+      _webLoopGeneration++;
     } else if (cmd is UpdateStateCommand) {
       debugLog(
         '[SimulationIsolateManager] processWebCommand: UpdateStateCommand',
@@ -313,7 +340,6 @@ class SimulationIsolateManager {
   void dispose() {
     stop();
     _isolate?.kill();
-    _webTimer?.cancel();
     _receivePort?.close();
     _stateController.close();
   }

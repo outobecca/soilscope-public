@@ -50,8 +50,13 @@ class SimulationTickProcessor {
     final scenario = uiState.currentScenario;
     if (scenario != null) {
       for (final event in scenario.cultivationPlan) {
-        if (processedState.timeElapsed >= event.executionTime &&
-            uiState.timeElapsed < event.executionTime) {
+        final bool isDayZeroEvent =
+            event.executionTime == 0.0 &&
+            uiState.timeElapsed == 0.0 &&
+            processedState.timeElapsed > 0.0;
+        if (isDayZeroEvent ||
+            (processedState.timeElapsed >= event.executionTime &&
+                uiState.timeElapsed < event.executionTime)) {
           if (kDebugMode) {
             debugLog(
               '[SimulationTickProcessor] Applying event: '

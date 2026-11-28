@@ -101,7 +101,7 @@ class DiffusionLinesComponent extends Component
   void update(double dt) {
     super.update(dt);
     final sim = game.simulationState;
-    if (sim == null || !sim.isRunning) return;
+    if (sim == null || !game.animationClock.isLive || !sim.isRunning) return;
 
     final flowMode = game.ref.read(particleFlowModeProvider);
     final boost = flowMode ? 2.5 : 1.0;

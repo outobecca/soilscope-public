@@ -36,19 +36,16 @@ double _organicN(BiophysicalState state) => state.profile.layers.fold(
       sum + layer.nitrogenContent * 1000 * layer.bulkDensity * layer.thickness,
 );
 
-/// Slow carbon pools only. `organicCarbon` is a derived total in some solver
-/// paths, so it is checked separately for bounds instead of double-counted
-/// here.
+/// Total soil carbon stock in kg C/m² across POM [kg/m³], MAOM [kg/m³], and
+/// microbial biomass [mg C/kg soil converted via * rho * 1e-6]. `organicCarbon`
+/// and `necromass` are aliases of POM+MAOM / MAOM so they are not double-counted.
 double _slowCarbon(BiophysicalState state) => state.profile.layers.fold(
   0.0,
   (sum, layer) =>
       sum +
-      (layer.particulateOrganicMatter +
-              layer.mineralAssociatedOrganicMatter +
-              layer.microbialBiomass +
-              layer.necromass) *
-          layer.bulkDensity *
-          layer.thickness,
+      (layer.particulateOrganicMatter + layer.mineralAssociatedOrganicMatter) *
+          layer.thickness +
+      layer.microbialBiomass * 1e-6 * layer.bulkDensity * layer.thickness,
 );
 
 bool _allFinite(BiophysicalState state) => state.profile.layers.every(

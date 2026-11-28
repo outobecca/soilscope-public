@@ -49,7 +49,7 @@ abstract class SoilLayer with _$SoilLayer {
     @Default(0.0) double nitrousOxideContent, // mol/m^3
     @Default(1.0) double thermalConductivity, // W/m*K
     // Biological properties
-    required double microbialBiomass, // (kg/m^3)
+    required double microbialBiomass, // mg C/kg soil
     required double epsContent, // Extracellular Polymeric Substances
     required double fungalHyphaeDensity,
     required double necromass, // Stabilized organic matter (MAOM)
@@ -170,6 +170,38 @@ abstract class SoilLayer with _$SoilLayer {
   /// Multiplier applied to root extension/branching in this layer.
   double get rootGrowthFactor =>
       (1.0 - rootPenetrationResistance * 0.65).clamp(0.25, 1.0);
+
+  /// Reconciles redundant carbon and mineral-nitrogen alias fields so
+  /// scenarios, saves, and edits never lose POM/MAOM or carry stale totals.
+  SoilLayer withSyncedPools() {
+    final double pom = particulateOrganicMatter > 0.0
+        ? particulateOrganicMatter
+        : labileCarbon;
+    final double maom = mineralAssociatedOrganicMatter > 0.0
+        ? mineralAssociatedOrganicMatter
+        : stableCarbon;
+    final double clampedPorosity = porosity.clamp(0.15, 0.75);
+    final double clampedThetaR = thetaR.clamp(
+      0.0,
+      (clampedPorosity - 0.01).clamp(0.0, 0.4),
+    );
+    final double clampedWater = waterContent.clamp(
+      clampedThetaR,
+      clampedPorosity,
+    );
+    final updated = copyWith(
+      porosity: clampedPorosity,
+      thetaR: clampedThetaR,
+      waterContent: clampedWater,
+      particulateOrganicMatter: pom,
+      labileCarbon: pom,
+      mineralAssociatedOrganicMatter: maom,
+      stableCarbon: maom,
+      organicCarbon: pom + maom,
+      nitrogenContent: nitrateContent + ammoniumContent,
+    );
+    return updated.copyWith(ec: updated.calculatedEC);
+  }
 }
 
 @Freezed(fromJson: true, toJson: true)

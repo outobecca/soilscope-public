@@ -287,8 +287,8 @@ void main() {
         final history = container.read(simulationProvider).history;
         expect(history, hasLength(13));
         expect(history.first.timeElapsed, 0);
-        expect(history[1].timeElapsed, closeTo(3600, 1));
-        for (var i = 2; i < history.length; i++) {
+        expect(history.last.timeElapsed, closeTo(3 * 86400, 1));
+        for (var i = 1; i < history.length; i++) {
           expect(
             history[i].timeElapsed - history[i - 1].timeElapsed,
             closeTo(21600, 1),
@@ -425,6 +425,7 @@ void main() {
         final displayed = container.read(displayedSimulationStateProvider);
         expect(displayed.timeElapsed, closeTo(target, 1));
         expect(displayed.profile.id, 'displayed');
+        expect(displayed.isRunning, isFalse);
         expect(
           displayed.history,
           hasLength(history.length),
@@ -575,6 +576,42 @@ void main() {
       expect(autoRunA.relativeHumidity, autoRunB.relativeHumidity);
       expect(autoRunA.precipitation, greaterThan(0.0));
       expect(autoRunA.precipitation, autoRunB.precipitation);
+    });
+    test('loadLastState clears persisted isRunning so start() resumes isolates', () async {
+      final savedRunning = BiophysicalState(
+        profile: _profile('saved-running'),
+        plants: const [],
+        timeElapsed: 120.0,
+        isRunning: true,
+        isInitializing: false,
+      );
+      await SimulationPersistence().save(savedRunning);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(simulationProvider.notifier);
+
+      expect(await notifier.loadLastState(), isTrue);
+      final restored = container.read(simulationProvider);
+      expect(restored.isRunning, isFalse);
+      expect(restored.isInitializing, isFalse);
+      expect(restored.profile.layers.first.labileCarbon, closeTo(0.5, 1e-9));
+    });
+
+    test('loadScenario preserves POM across Tick 1 and enables natural diurnal solar', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(simulationProvider.notifier);
+
+      notifier.loadScenario(_scenario('diurnal'));
+      final loaded = container.read(simulationProvider);
+      expect(loaded.solarRadiationOverride, isNull);
+      expect(loaded.solarRadiation, greaterThan(400.0));
+
+      final afterTick = SimulationEngine.tick(loaded, 2.0);
+      expect(afterTick.profile.layers.first.particulateOrganicMatter, greaterThan(0.45));
+      expect(afterTick.profile.layers.first.labileCarbon, greaterThan(0.45));
+      expect(afterTick.profile.layers.first.stableCarbon, greaterThan(9.5));
     });
   });
 }

@@ -34,7 +34,10 @@ class SimulationEngine {
         layer.ec,
         layer.oxygenContent,
         layer.co2Content,
-      ].any((v) => v.isNaN || v.isInfinite)) {
+        layer.redoxPotential,
+        layer.nitrateContent,
+        layer.ammoniumContent,
+      ].any((v) => !v.isFinite)) {
         debugLog('[SimulationEngine] Layer validation failed: $layer');
         return false;
       }
@@ -48,7 +51,11 @@ class SimulationEngine {
         plant.turgorPressure,
         plant.nitrogenUptake,
         plant.waterUptake,
-      ].any((v) => v.isNaN || v.isInfinite)) {
+        plant.totalBiomass,
+        plant.rootBiomass,
+        plant.psiLeaf,
+        plant.actualTranspiration,
+      ].any((v) => !v.isFinite)) {
         debugLog('[SimulationEngine] Plant validation failed: $plant');
         return false;
       }
@@ -61,7 +68,7 @@ class SimulationEngine {
         ms.rootColonization,
         ms.totalHyphalLength,
         ms.fungalBiomass,
-      ].any((v) => v.isNaN || v.isInfinite)) {
+      ].any((v) => !v.isFinite)) {
         debugLog('[SimulationEngine] Mycorrhiza state validation failed');
         return false;
       }
@@ -73,43 +80,61 @@ class SimulationEngine {
   static BiophysicalState _sanitizeState(BiophysicalState state) {
     final layers = state.profile.layers.map((l) {
       return l.copyWith(
-        temperature: l.temperature.isNaN || l.temperature.isInfinite
-            ? 293.15
-            : l.temperature,
-        waterContent: l.waterContent.isNaN || l.waterContent.isInfinite
+        temperature: !l.temperature.isFinite ? 293.15 : l.temperature,
+        waterContent: !l.waterContent.isFinite
             ? l.porosity * 0.5
             : l.waterContent,
-        ph: l.ph.isNaN || l.ph.isInfinite ? 7.0 : l.ph,
-        ec: l.ec.isNaN || l.ec.isInfinite ? 0.5 : l.ec,
-        oxygenContent: l.oxygenContent.isNaN || l.oxygenContent.isInfinite
-            ? 5.0
-            : l.oxygenContent,
-        co2Content: l.co2Content.isNaN || l.co2Content.isInfinite
-            ? 0.1
-            : l.co2Content,
+        ph: !l.ph.isFinite ? 7.0 : l.ph,
+        ec: !l.ec.isFinite ? 0.5 : l.ec,
+        oxygenContent: !l.oxygenContent.isFinite ? 5.0 : l.oxygenContent,
+        co2Content: !l.co2Content.isFinite ? 0.1 : l.co2Content,
+        redoxPotential: !l.redoxPotential.isFinite ? 400.0 : l.redoxPotential,
+        nitrateContent: !l.nitrateContent.isFinite ? 0.0 : l.nitrateContent,
+        ammoniumContent: !l.ammoniumContent.isFinite ? 0.0 : l.ammoniumContent,
       );
     }).toList();
 
     final plants = state.plants.map((p) {
       return p.copyWith(
-        height: p.height.isNaN || p.height.isInfinite ? 0.1 : p.height,
-        lai: p.lai.isNaN || p.lai.isInfinite ? 0.1 : p.lai,
-        turgorPressure: p.turgorPressure.isNaN || p.turgorPressure.isInfinite
-            ? 0.8
-            : p.turgorPressure,
-        nitrogenUptake: p.nitrogenUptake.isNaN || p.nitrogenUptake.isInfinite
+        height: !p.height.isFinite ? 0.1 : p.height,
+        lai: !p.lai.isFinite ? 0.1 : p.lai,
+        turgorPressure: !p.turgorPressure.isFinite ? 0.8 : p.turgorPressure,
+        nitrogenUptake: !p.nitrogenUptake.isFinite ? 0.0 : p.nitrogenUptake,
+        waterUptake: !p.waterUptake.isFinite ? 0.0 : p.waterUptake,
+        totalBiomass: !p.totalBiomass.isFinite ? 150.0 : p.totalBiomass,
+        rootBiomass: !p.rootBiomass.isFinite ? 60.0 : p.rootBiomass,
+        psiLeaf: !p.psiLeaf.isFinite ? -0.3 : p.psiLeaf,
+        actualTranspiration: !p.actualTranspiration.isFinite
             ? 0.0
-            : p.nitrogenUptake,
-        waterUptake: p.waterUptake.isNaN || p.waterUptake.isInfinite
-            ? 0.0
-            : p.waterUptake,
+            : p.actualTranspiration,
       );
     }).toList();
 
-    return state.copyWith(
+    var sanitized = state.copyWith(
       profile: state.profile.copyWith(layers: layers),
       plants: plants,
     );
+
+    if (sanitized.mycorrhizaState != null) {
+      final ms = sanitized.mycorrhizaState!;
+      if (!ms.rootColonization.isFinite ||
+          !ms.totalHyphalLength.isFinite ||
+          !ms.fungalBiomass.isFinite) {
+        sanitized = sanitized.copyWith(
+          mycorrhizaState: ms.copyWith(
+            rootColonization: !ms.rootColonization.isFinite
+                ? 0.0
+                : ms.rootColonization,
+            totalHyphalLength: !ms.totalHyphalLength.isFinite
+                ? 0.0
+                : ms.totalHyphalLength,
+            fungalBiomass: !ms.fungalBiomass.isFinite ? 0.0 : ms.fungalBiomass,
+          ),
+        );
+      }
+    }
+
+    return sanitized;
   }
 
   /// Runs a single time step (dt) of the entire biophysical model.
@@ -162,11 +187,12 @@ class SimulationEngine {
     final newScore = ScoringSolver.solve(currentState, dt);
 
     final result = currentState.copyWith(score: newScore);
-    if (kDebugMode && !_validateBiophysicalState(result)) {
+    // Guard release builds as well as debug builds against NaN/Infinity propagation.
+    if (!_validateBiophysicalState(result)) {
       debugLog(
-        '[SimulationEngine] ERROR: Final state invalid, returning previous state',
+        '[SimulationEngine] ERROR: Final state invalid, sanitizing...',
       );
-      return state;
+      return _sanitizeState(result);
     }
 
     return result;
@@ -192,9 +218,11 @@ class SimulationEngine {
         ? rawBaseRh.toDouble().clamp(0.2, 0.95)
         : 0.55;
 
-    final double dayPhase =
-        ((state.timeElapsed % 86400.0) / 86400.0) * 2.0 * math.pi;
-    // Peak at 14:00, trough at 02:00.
+    final double solarTime =
+        (state.timeElapsed + BiophysicalState.initialDaylightOffsetSeconds) %
+        86400.0;
+    final double dayPhase = (solarTime / 86400.0) * 2.0 * math.pi;
+    // Peak at 14:00 solar time (2h after noon), trough at 02:00.
     final double diurnal = math.sin(dayPhase - (2.0 * math.pi * 8.0 / 24.0));
     final double airTemperature = (baseTemp + 4.0 * diurnal).clamp(
       263.15,
@@ -250,15 +278,16 @@ class SimulationEngine {
     updatedProfile = updatedProfile.copyWith(layers: layersWithFlux);
 
     // 2. Energy balance (Stefan-Boltzmann with combined canopy shading)
-    // Pass nullable override so EnergySolver evaluates the diurnal curve on each sub-step.
+    // Pass state.solarRadiation so EnergySolver, PlantSolver, and UI share the
+    // exact same diurnal phase (09:00 at t = 0) and scenario solar scaling.
     updatedProfile = EnergySolver.solve(
       updatedProfile,
       dt,
-      state.timeElapsed,
+      state.timeElapsed + BiophysicalState.initialDaylightOffsetSeconds,
       airTemperature: effectiveAirTemp,
       latentHeat: hydroResult.latentHeat,
       plants: state.plants,
-      solarRadiation: state.solarRadiationOverride,
+      solarRadiation: state.solarRadiation,
     );
 
     // 3. Soil Atmosphere (O2/CO2 Diffusion & Combined Root Respiration)

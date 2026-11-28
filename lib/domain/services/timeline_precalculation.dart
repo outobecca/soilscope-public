@@ -29,10 +29,15 @@ import 'simulation_tick_processor.dart';
   final totalTicks = (days * 24).toInt();
 
   for (int i = 0; i < totalTicks; i++) {
+    final bool isLastTick = i == totalTicks - 1;
     if (currentState.currentScenario != null) {
       for (final event in currentState.currentScenario!.cultivationPlan) {
-        if (event.executionTime >= currentState.timeElapsed &&
-            event.executionTime < currentState.timeElapsed + dt) {
+        final bool inStepWindow =
+            event.executionTime >= currentState.timeElapsed &&
+            (isLastTick
+                ? event.executionTime <= currentState.timeElapsed + dt
+                : event.executionTime < currentState.timeElapsed + dt);
+        if (inStepWindow) {
           currentState = applyCultivationEvent(currentState, event);
         }
       }
@@ -44,8 +49,8 @@ import 'simulation_tick_processor.dart';
       precipitation: currentState.precipitation,
     );
 
-    if (i % 6 == 0) {
-      history.add(currentState.copyWith(history: []));
+    if ((i + 1) % 6 == 0 || isLastTick) {
+      history.add(currentState.copyWith(history: const []));
     }
   }
   return (currentState, history);

@@ -92,6 +92,37 @@ void main() {
       expect(host.syncs, 1);
     });
 
+    test('consumeResource returns false when pool is insufficient and composes concurrent calls', () {
+      final host = _Host();
+      final beforeN = host.state.profile.layers.first.nitrateContent;
+      final beforePom = host.state.profile.layers.first.particulateOrganicMatter;
+
+      expect(host.exchange.consumeResource('A', 'nitrate', 1e9), isFalse);
+      expect(host.deferred, isEmpty);
+
+      expect(host.exchange.consumeResource('A', 'nitrate', 3), isTrue);
+      expect(host.exchange.consumeResource('A', 'labileCarbon', 0.5), isTrue);
+      host.flush();
+
+      final layer = host.state.profile.layers.first;
+      expect(layer.nitrateContent, closeTo(beforeN - 3, 1e-9));
+      expect(layer.particulateOrganicMatter, closeTo(beforePom - 0.5, 1e-9));
+      expect(layer.labileCarbon, closeTo(beforePom - 0.5, 1e-9));
+    });
+
+    test('absorbNutrient normalizes molecular formulas like NO and PO', () {
+      final host = _Host();
+      final beforeN = host.state.plants.single.nitrogenUptake;
+      final beforeP = host.state.plants.single.phosphorusUptake;
+
+      host.exchange.absorbNutrient('plant_1', 'NO', 1.5);
+      host.exchange.absorbNutrient('plant_1', 'PO', 0.5);
+      host.flush();
+
+      expect(host.state.plants.single.nitrogenUptake, closeTo(beforeN + 1.5, 1e-9));
+      expect(host.state.plants.single.phosphorusUptake, closeTo(beforeP + 0.5, 1e-9));
+    });
+
     test('oxygen bubbles add to the pool while CO2 is limited', () {
       final host = _Host();
       final before = host.state.profile.layers.first.oxygenContent;
