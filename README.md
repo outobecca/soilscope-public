@@ -4,9 +4,23 @@
 > continuum (SPAC) simulator that combines gamified learning with computational
 > ecophysiology. It was built as a horticulture thesis project using agentic
 > coding, runs on Flutter (web, Android, iOS), and ships in English and Finnish.
-> See [AUDIT.md](AUDIT.md) for the engineering audit and roadmap.
+> See [AUDIT.md](AUDIT.md) and the iteration reports in [docs/](docs/) for the
+> engineering audits, stabilization milestones, and scientific validation roadmap.
 
 SoilScope on tieteellisesti tarkka maaperä-kasvi-ilmakehä-jatkumon (SPAC) simulaattori, joka yhdistää pelillistetyn oppimisen ja laskennallisen ekofysiologian. Sovellus on kehitetty osana puutarhatalouden hortonomin (AMK) opinnäytetyötä, Agentic Coding-menetelmin.
+
+---
+
+## 📸 Kuvakaappauksia
+
+### Skenaariovalikko ja omat skenaariot
+![Skenaariovalikko](docs/screenshots/01_scenario_selection.png)
+
+### Simulaation päänäkymä (SPAC-jatkumo ja kenttämittarit)
+![Simulaation päänäkymä](docs/screenshots/02_simulation_main.png)
+
+### Nanovision-mikroskooppi (Ritsosfääri 600x) ja tarkastelupaneeli
+![Nanovision-mikroskooppi](docs/screenshots/03_nanovision_microscope.png)
 
 ---
 
@@ -89,7 +103,25 @@ SoilScope on tieteellisesti tarkka maaperä-kasvi-ilmakehä-jatkumon (SPAC) simu
 - **Tilastolliset metriikat**: RMSE, NSE, R², MAE.
 - **Reference Check -välilehti**: havainnollistavan kuvion vertailu (RMSE, NSE, R²). Nykyinen referenssi on mallin tuottama synteettinen kuvio, ei mitattua kenttädataa; mitatun datan pudotusohje on tiedostossa [docs/validation/README.md](docs/validation/README.md).
 - **Automatisoitu referenssikynnys** `test/validation/`-hakemistossa: NSE/RMSE-assertiot pysäyttävät solverin regressiot. Täysi testisarja kattaa biofysiikan solverit, mikroskooppiohjaimet ja käyttöliittymän.
-- **Kehitysmalli ilmaisilla tekoälytyökaluilla**: katso [docs/Tutkimusdokumentti_ Freebuff-kehitysympäristö ja SoilScope-jatkokehitys.pdf](docs/Tutkimusdokumentti_%20Freebuff-kehitysymp%C3%A4rist%C3%B6%20ja%20SoilScope-jatkokehitys.pdf) sekä Wiki-opas [wiki/Open-Development-and-Free-Tooling.md](wiki/Open-Development-and-Free-Tooling.md).
+- **Kehitysmalli ja iteraatiodokumentaatio**: sovelluksen vakauttamisen ja käytettävyyden parantamisen iteraatiot on dokumentoitu [`docs/`](docs/)-kansiossa (ks. alla) sekä Wiki-oppaassa [wiki/Open-Development-and-Free-Tooling.md](wiki/Open-Development-and-Free-Tooling.md).
+
+---
+
+## 📚 Kehitysiteraatiot ja tutkimusdokumentaatio
+
+SoilScopea on kehitetty ja saatettu käytännössä toimivaksi, tieteellisesti johdonmukaiseksi simulaattoriksi vaiheittaisten auditointi- ja korjausiteraatioiden avulla. Keskeiset iteraatiot on dokumentoitu [`docs/`](docs/)-hakemistoon:
+
+1. **[Tutkimusdokumentti: Freebuff-kehitysympäristö ja SoilScope-jatkokehitys (PDF)](docs/Tutkimusdokumentti_%20Freebuff-kehitysymp%C3%A4rist%C3%B6%20ja%20SoilScope-jatkokehitys.pdf)** *(syksy 2026)*
+   - Arvioi maksuttoman Freebuff-kehitysympäristön käyttöä SoilScopen jatkokehityksessä ja dokumentoi 6-vaiheisen vakautusiteraation: simulaatiopinnan ja elinkaaren korjaukset, ydintyönkulut ja datavirrat, kosketus- ja kanvaskäytettävyys, renderöinnin tehokkuus ja profilointi, keskitetty mallikonfiguraatio ja sormenjälkiseuranta (`ModelConfig` / `ModelParameterSet`) sekä säilyvyys- ja herkkyysvalidointi deterministisen julkaisuportin (`tool/release_check.sh`) osana.
+2. **[Iteraatiodokumentti: SoilScope-simulaation vakautus ja UX-parannukset – Antigravity, Gemini Neo & Carbo (PDF)](docs/Iteraatiodokumentti_%20SoilScope-simulaation%20vakautus%20ja%20UX-parannukset%20%28Antigravity%2C%20Gemini%20Neo%20%26%20Carbo%29.pdf)** *(marraskuu 2026)*
+   - Dokumentoi jatkokehitysiteraation, jossa simulaatiomoottori ja käyttöliittymä yhtenäistettiin käyttökelpoiseen tilaan: maaperän, kasvin, mykorritsan, redox-kemian ja pisteytyksen tieteelliset ja massatasekorjaukset, HUD-mittareiden, Logic Labin ja Flame-animaatioiden kytkeminen live-tilaan, päivänvalon/PAR-lähtötilan ja verson visualisoinnin vakautus, mobiilin Nanovision-käytettävyys, Skenaarioeditorin uudistus, tutoriaalin ja korostusopastuksen kohdistaminen todellisiin säätimiin sekä lokalisointi- ja CI-työkalut (`tool/gen_l10n.py`).
+
+### Muu tekninen dokumentaatio
+- **[AUDIT.md](AUDIT.md)** — Koodikannan auditointi, havaitut puutteet ja vaiheistettu korjaussuunnitelma
+- **[EFFICIENCY_REVIEW.md](EFFICIENCY_REVIEW.md)** & **[PERFORMANCE.md](PERFORMANCE.md)** — Renderöinti- ja laskentatehokkuuden katsaus sekä suorituskykyprofilointi
+- **[MODULE_MAP.md](MODULE_MAP.md)** — Moduulirakenne ja arkkitehtuurikartta
+- **[docs/validation/README.md](docs/validation/README.md)** — Validointiprotokolla ja ohje mitatun kenttädatan liittämiseen
+- **[wiki/Open-Development-and-Free-Tooling.md](wiki/Open-Development-and-Free-Tooling.md)** — Tiivistetty työnkulkuopas avoimeen kehitykseen ilmaisilla tekoälytyökaluilla
 
 ---
 
