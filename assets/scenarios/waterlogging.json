@@ -17,15 +17,16 @@
         "vgN": 1.4,
         "vgL": 0.5,
         "bulkDensity": 1500.0,
-        "waterContent": 0.33,
+        "waterContent": 0.34,
         "temperature": 290.15,
-        "heatCapacity": 1200.0,
+        "heatCapacity": 2622560.0,
         "ph": 6.5,
         "ec": 0.3,
         "redoxPotential": -150.0,
-        "nitrateContent": 2.0,
+        "nitrateContent": 0.2,
         "ammoniumContent": 15.0,
         "phosphateContent": 5.0,
+        "sorbedPhosphate": 15.0,
         "potassiumContent": 10.0,
         "exchangeablePotassium": 100.0,
         "solutionCalcium": 150.0,
@@ -37,17 +38,19 @@
         "clayFraction": 0.4,
         "sandFraction": 0.3,
         "siltFraction": 0.3,
-        "oxygenContent": 0.5,
+        "oxygenContent": 0.3,
         "co2Content": 0.5,
         "microbialBiomass": 40.0,
         "epsContent": 0.0,
         "fungalHyphaeDensity": 0.0,
-        "necromass": 1.0,
+        "necromass": 0.5,
         "organicCarbon": 1.0,
         "particulateOrganicMatter": 0.5,
         "mineralAssociatedOrganicMatter": 0.5,
+        "labileCarbon": 0.5,
+        "stableCarbon": 0.5,
         "organicNitrogen": 100.0,
-        "nitrogenContent": 0.5
+        "nitrogenContent": 15.2
       },
       {
         "id": "A2",
@@ -60,15 +63,16 @@
         "vgN": 1.4,
         "vgL": 0.5,
         "bulkDensity": 1600.0,
-        "waterContent": 0.30,
+        "waterContent": 0.31,
         "temperature": 288.15,
-        "heatCapacity": 1100.0,
+        "heatCapacity": 2577040.0,
         "ph": 6.8,
         "ec": 0.2,
         "redoxPotential": -100.0,
-        "nitrateContent": 1.0,
+        "nitrateContent": 0.1,
         "ammoniumContent": 10.0,
         "phosphateContent": 2.0,
+        "sorbedPhosphate": 8.0,
         "potassiumContent": 10.0,
         "exchangeablePotassium": 100.0,
         "solutionCalcium": 150.0,
@@ -80,17 +84,19 @@
         "clayFraction": 0.4,
         "sandFraction": 0.3,
         "siltFraction": 0.3,
-        "oxygenContent": 0.5,
+        "oxygenContent": 0.3,
         "co2Content": 0.3,
         "microbialBiomass": 20.0,
         "epsContent": 0.0,
         "fungalHyphaeDensity": 0.0,
-        "necromass": 0.5,
+        "necromass": 0.2,
         "organicCarbon": 0.5,
         "particulateOrganicMatter": 0.3,
         "mineralAssociatedOrganicMatter": 0.2,
+        "labileCarbon": 0.3,
+        "stableCarbon": 0.2,
         "organicNitrogen": 100.0,
-        "nitrogenContent": 0.2
+        "nitrogenContent": 10.1
       },
       {
         "id": "B1",
@@ -103,15 +109,16 @@
         "vgN": 1.4,
         "vgL": 0.5,
         "bulkDensity": 1700.0,
-        "waterContent": 0.28,
+        "waterContent": 0.29,
         "temperature": 285.15,
-        "heatCapacity": 1000.0,
+        "heatCapacity": 2573360.0,
         "ph": 7.0,
         "ec": 0.2,
         "redoxPotential": 50.0,
-        "nitrateContent": 0.5,
+        "nitrateContent": 0.1,
         "ammoniumContent": 5.0,
         "phosphateContent": 1.0,
+        "sorbedPhosphate": 4.0,
         "potassiumContent": 10.0,
         "exchangeablePotassium": 100.0,
         "solutionCalcium": 150.0,
@@ -123,7 +130,7 @@
         "clayFraction": 0.3,
         "sandFraction": 0.4,
         "siltFraction": 0.3,
-        "oxygenContent": 1.0,
+        "oxygenContent": 0.4,
         "co2Content": 0.2,
         "microbialBiomass": 10.0,
         "epsContent": 0.0,
@@ -132,23 +139,26 @@
         "organicCarbon": 0.2,
         "particulateOrganicMatter": 0.1,
         "mineralAssociatedOrganicMatter": 0.1,
+        "labileCarbon": 0.1,
+        "stableCarbon": 0.1,
         "organicNitrogen": 100.0,
-        "nitrogenContent": 0.1
+        "nitrogenContent": 5.1
       }
     ],
     "surfaceAlbedo": 0.1,
     "slope": 0.02
   },
   "weatherData": {
-    "precip": 50.0,
+    "precip": 12.0,
     "temp": 293.15,
-    "rh": 0.9
+    "rh": 0.9,
+    "solar": 250.0
   },
   "objectives": [
     {
       "id": "wet_yield",
       "title": "Maintain Plant Turgor",
-      "targetValue": 30.0,
+      "targetValue": 250.0,
       "type": "yield"
     },
     {
@@ -173,9 +183,9 @@
     },
     {
       "triggerTime": 70.0,
-      "targetId": "controls",
+      "targetId": "quickActions",
       "title": "Avaa ojitusta ja aktivoi haihduntaa",
-      "description": "Hallitse vesitilannetta: vähennä sadetusta, lisää salaojitusta/kuivatusta ja varmista kasvilajit jotka sietävät tulvimista tai muodostavat aerenkyymisolukkoa ilman kuljettamiseksi juuriin."
+      "description": "Avaa alapalkin Pikatoiminnot (⚡) ja valitse Salaojita maa poistaaksesi ylimääräisen veden. Voit lisäksi vähentää sadetta Ohjaimet (⚙) → Ilmakehä -näkymästä tai kytkeä sateen pois Lisää toimintoja (•••) → Ympäristö -valikosta."
     }
   ]
 }

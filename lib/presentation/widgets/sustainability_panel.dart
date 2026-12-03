@@ -15,11 +15,11 @@ class SustainabilityPanel extends ConsumerWidget {
     final score = ref.watch(
       displayedSimulationStateProvider.select((s) => s.score),
     );
-    // Simple reward proxy
+    // Simple reward proxy on a 0..10 scale from normalized 0..1 scores
     final rewardValue =
         (score.totalSoilHealth * 0.5 +
             score.carbonScore * 0.3 +
-            score.yieldScore * 0.2) /
+            score.yieldScore * 0.2) *
         10.0;
     final l10n = AppLocalizations.of(context)!;
 
@@ -78,32 +78,32 @@ class SustainabilityPanel extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 20),
-          _buildRadialScore(score.totalSoilHealth, l10n, theme),
+          _buildRadialScore(score.totalSoilHealth * 100.0, l10n, theme),
           const SizedBox(height: 24),
           _buildMiniBar(
             l10n.productivity,
-            score.yieldScore / 100,
+            score.yieldScore,
             Colors.amber.shade700,
             theme,
           ),
           const SizedBox(height: 12),
           _buildMiniBar(
             l10n.carbonSink,
-            score.carbonScore / 100,
+            score.carbonScore,
             Colors.cyan.shade700,
             theme,
           ),
           const SizedBox(height: 12),
           _buildMiniBar(
             l10n.bioActivity, // Reuse bioActivity instead of Bio-Diversity for consistency
-            score.biodiversityScore / 100,
+            score.biodiversityScore,
             Colors.lightGreen.shade700,
             theme,
           ),
           const SizedBox(height: 12),
           _buildMiniBar(
             l10n.impact,
-            score.environmentalImpact / 100,
+            score.environmentalImpact,
             Colors.red.shade700,
             theme,
             isPenalty: true,

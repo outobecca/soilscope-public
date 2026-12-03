@@ -186,9 +186,13 @@ class InspectionTargetComponent extends PositionComponent
       case MagnifierType.leaf:
         title = l.plantCanopy.toUpperCase();
         desc = l.plantCanopyDesc;
+        final turgorPct = ((state.plant.turgorPressure / 0.8) * 100.0).clamp(
+          0.0,
+          100.0,
+        );
         stats = {
           l.typeLabel: l.leaf,
-          l.turgorLabel: '${(state.plant.turgorPressure * 100).toStringAsFixed(0)}%',
+          l.turgorLabel: '${turgorPct.toStringAsFixed(0)}%',
           l.heightLabel: '${(state.plant.height * 100).toStringAsFixed(1)} cm',
           l.laiLabel: state.plant.lai.toStringAsFixed(2),
           l.processLabel: l.transpiration,
@@ -197,10 +201,11 @@ class InspectionTargetComponent extends PositionComponent
       case MagnifierType.stem:
         title = l.stemCrossSection.toUpperCase();
         desc = l.stemDesc;
-        final suction = (state.plant.waterUptake * 1000).toStringAsFixed(2);
+        final transpMmH = (state.plant.actualTranspiration * 3.6e6)
+            .toStringAsFixed(2);
         stats = {
           l.typeLabel: l.vascularTissue,
-          l.fluxLabel: '$suction µl/s',
+          l.fluxLabel: '$transpMmH mm/h',
           l.roleLabel: l.transport,
         };
         break;
@@ -219,7 +224,7 @@ class InspectionTargetComponent extends PositionComponent
         stats = {
           l.locationLabel: l.rhizosphereLocation,
           l.microbialBiomassLabel:
-              '${topLayer.microbialBiomass.toStringAsFixed(1)} kg/m³',
+              '${topLayer.microbialBiomass.toStringAsFixed(1)} mg C/kg',
           l.bioActivityLabel: topLayer.redoxPotential > 400 ? l.active : l.inhibited,
         };
         break;

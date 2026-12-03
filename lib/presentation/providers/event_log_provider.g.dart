@@ -41,7 +41,7 @@ final class EventLogProvider
   }
 }
 
-String _$eventLogHash() => r'f2bc612fd9d2d02eb02399f1bb4c71bae659d4a0';
+String _$eventLogHash() => r'8ffdce38b2453cd3045540b79a16b021f29ac758';
 
 abstract class _$EventLog extends $Notifier<List<EventLogEntry>> {
   List<EventLogEntry> build();

@@ -1,5 +1,8 @@
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/biophysics_utils.dart';
+import '../../core/model_config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../domain/models/soil_layer.dart';
 import '../providers/simulation_provider.dart';
@@ -136,6 +139,76 @@ class ControlPanelSection extends ConsumerWidget {
     );
   }
 
+  SoilLayer _applyTextureUpdate(
+    SoilLayer l,
+    double sand,
+    double silt,
+    double clay,
+  ) {
+    final texture = BiophysicsUtils.getSoilTextureClass(sand, silt, clay);
+    final vg = BiophysicsUtils.getVGParams(texture);
+    final nextPorosity = vg.thetaS.clamp(0.25, 0.65);
+    final nextThetaR = vg.thetaR.clamp(0.01, nextPorosity - 0.02);
+    final nextCec = (clay * 45.0 + l.organicCarbon * 0.4).clamp(2.0, 50.0);
+    final next = l.copyWith(
+      sandFraction: sand,
+      siltFraction: silt,
+      clayFraction: clay,
+      porosity: nextPorosity,
+      thetaR: nextThetaR,
+      vgAlpha: vg.alpha,
+      vgN: vg.n,
+      kSat: vg.kSat,
+      cec: nextCec,
+      waterContent: l.waterContent.clamp(nextThetaR + 0.001, nextPorosity),
+    );
+    return next.copyWith(ec: next.calculatedEC);
+  }
+
+  SoilLayer _applyBulkDensityUpdate(SoilLayer l, double bulkDensity) {
+    final nextBd = bulkDensity.clamp(800.0, 2000.0);
+    final double nextPorosity = (1.0 - nextBd / 2650.0)
+        .clamp(math.max(0.2, l.thetaR + 0.02), 0.7)
+        .toDouble();
+    final double oldPorosity = l.porosity.clamp(0.15, 0.75).toDouble();
+    // Kozeny-Carman porosity scaling for saturated hydraulic conductivity.
+    final kcRatio =
+        (math.pow(nextPorosity / oldPorosity, 3.0) *
+                math.pow((1.0 - oldPorosity) / (1.0 - nextPorosity), 2.0))
+            .toDouble();
+    final double nextKSat = (l.kSat * kcRatio).clamp(1e-10, 1e-2).toDouble();
+    return l.copyWith(
+      bulkDensity: nextBd,
+      porosity: nextPorosity,
+      kSat: nextKSat,
+      waterContent: l.waterContent
+          .clamp(l.thetaR + 0.001, nextPorosity)
+          .toDouble(),
+    );
+  }
+
+  SoilLayer _applyPhUpdate(SoilLayer l, double ph) {
+    final targetPh = ph.clamp(3.5, 9.0);
+    // Align exchangeable base saturation with ChemistrySolver's equilibrium
+    // (pH ≈ 4.0 + 3.5 * BS) so the user's chosen pH persists across ticks.
+    final targetBS = ((targetPh - 4.0) / 3.5).clamp(0.05, 0.99);
+    final cec = l.cec.clamp(1.0, 50.0);
+    final baseMeq = cec * targetBS;
+    final kMeq = l.exchangeablePotassium / 391.0;
+    final caMgMeq = math.max(0.1, baseMeq - kMeq);
+    final newExCa = (caMgMeq * 0.78 * 200.4).clamp(10.0, 8000.0);
+    final newExMg = (caMgMeq * 0.22 * 121.5).clamp(5.0, 2500.0);
+    final newExAl = targetPh < 5.5
+        ? ((5.5 - targetPh) * cec * 18.0).clamp(0.0, 500.0)
+        : 0.0;
+    return l.copyWith(
+      ph: targetPh,
+      exchangeableCalcium: newExCa,
+      exchangeableMagnesium: newExMg,
+      exchangeableAluminium: newExAl,
+    );
+  }
+
   Widget _buildLayerProperties(
     BuildContext context,
     WidgetRef ref,
@@ -189,7 +262,7 @@ class ControlPanelSection extends ConsumerWidget {
               unit: " kg/m³",
               onChanged: (v) => ref
                   .read(simulationProvider.notifier)
-                  .updateLayer(layer.id, (l) => l.copyWith(bulkDensity: v)),
+                  .updateLayer(layer.id, (l) => _applyBulkDensityUpdate(l, v)),
             ),
             SliderControl(
               label: l10n.stability,
@@ -220,11 +293,7 @@ class ControlPanelSection extends ConsumerWidget {
                 onProbe: (sa, si, cl) {
                   ref.read(simulationProvider.notifier).updateLayer(
                         layer.id,
-                        (l) => l.copyWith(
-                          sandFraction: sa,
-                          siltFraction: si,
-                          clayFraction: cl,
-                        ),
+                        (l) => _applyTextureUpdate(l, sa, si, cl),
                       );
                 },
               ),
@@ -248,13 +317,13 @@ class ControlPanelSection extends ConsumerWidget {
           children: [
             SliderControl(
               label: l10n.ph,
-              value: layer.ph,
+              value: layer.ph.clamp(3.5, 9.0),
               min: 3.5,
-              max: 9.5,
+              max: 9.0,
               unit: "",
               onChanged: (v) => ref
                   .read(simulationProvider.notifier)
-                  .updateLayer(layer.id, (l) => l.copyWith(ph: v)),
+                  .updateLayer(layer.id, (l) => _applyPhUpdate(l, v)),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -285,23 +354,35 @@ class ControlPanelSection extends ConsumerWidget {
             const SizedBox(height: 8),
             SliderControl(
               label: l10n.nitrateN,
-              value: layer.nitrateContent,
+              value: layer.nitrateContent.clamp(0.0, 200.0),
               min: 0.0,
-              max: 100.0,
+              max: 200.0,
               unit: " mg/kg",
               onChanged: (v) => ref
                   .read(simulationProvider.notifier)
-                  .updateLayer(layer.id, (l) => l.copyWith(nitrateContent: v)),
+                  .updateLayer(layer.id, (l) {
+                    final next = l.copyWith(
+                      nitrateContent: v,
+                      nitrogenContent: v + l.ammoniumContent,
+                    );
+                    return next.copyWith(ec: next.calculatedEC);
+                  }),
             ),
             SliderControl(
               label: l10n.ammonium,
-              value: layer.ammoniumContent,
+              value: layer.ammoniumContent.clamp(0.0, 200.0),
               min: 0.0,
-              max: 100.0,
+              max: 200.0,
               unit: " mg/kg",
               onChanged: (v) => ref
                   .read(simulationProvider.notifier)
-                  .updateLayer(layer.id, (l) => l.copyWith(ammoniumContent: v)),
+                  .updateLayer(layer.id, (l) {
+                    final next = l.copyWith(
+                      ammoniumContent: v,
+                      nitrogenContent: l.nitrateContent + v,
+                    );
+                    return next.copyWith(ec: next.calculatedEC);
+                  }),
             ),
             SliderControl(
               label: l10n.phosphateP,
@@ -371,30 +452,44 @@ class ControlPanelSection extends ConsumerWidget {
           children: [
             SliderControl(
               label: l10n.labileC,
-              value: layer.labileCarbon,
+              value: layer.particulateOrganicMatter,
               min: 0.0,
               max: 200.0,
               unit: " kg/m³",
               onChanged: (v) => ref
                   .read(simulationProvider.notifier)
-                  .updateLayer(layer.id, (l) => l.copyWith(labileCarbon: v)),
+                  .updateLayer(
+                    layer.id,
+                    (l) => l.copyWith(
+                      labileCarbon: v,
+                      particulateOrganicMatter: v,
+                      organicCarbon: v + l.mineralAssociatedOrganicMatter,
+                    ),
+                  ),
             ),
             SliderControl(
               label: l10n.stableC,
-              value: layer.stableCarbon,
+              value: layer.mineralAssociatedOrganicMatter,
               min: 0.0,
               max: 500.0,
               unit: " kg/m³",
               onChanged: (v) => ref
                   .read(simulationProvider.notifier)
-                  .updateLayer(layer.id, (l) => l.copyWith(stableCarbon: v)),
+                  .updateLayer(
+                    layer.id,
+                    (l) => l.copyWith(
+                      stableCarbon: v,
+                      mineralAssociatedOrganicMatter: v,
+                      organicCarbon: l.particulateOrganicMatter + v,
+                    ),
+                  ),
             ),
             SliderControl(
               label: l10n.microbialBiomass,
               value: layer.microbialBiomass,
-              min: 0.0,
-              max: 1000.0,
-              unit: " mg/kg",
+              min: ModelConfig.of('microbialBiomassMin'),
+              max: ModelConfig.of('microbialBiomassMax'),
+              unit: " mg C/kg",
               onChanged: (v) => ref
                   .read(simulationProvider.notifier)
                   .updateLayer(layer.id, (l) => l.copyWith(microbialBiomass: v)),
@@ -474,7 +569,7 @@ class ControlPanelSection extends ConsumerWidget {
   Widget _buildTextureSliders(
     BuildContext context,
     WidgetRef ref,
-    dynamic layer,
+    SoilLayer layer,
     AppLocalizations l10n,
   ) {
     void handleTextureChange(String primary, double newValue) {
@@ -532,11 +627,7 @@ class ControlPanelSection extends ConsumerWidget {
 
       ref.read(simulationProvider.notifier).updateLayer(
             layer.id,
-            (l) => l.copyWith(
-              sandFraction: sand,
-              siltFraction: silt,
-              clayFraction: clay,
-            ),
+            (l) => _applyTextureUpdate(l, sand, silt, clay),
           );
     }
 

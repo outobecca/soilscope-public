@@ -20,28 +20,33 @@ SoilScope on tieteellisesti kalibroitu, biofysiikkaan ja laskennalliseen ekofysi
    - Suurennoskertoimet (200x – 1200x) ja reaaliaikainen telemetria
    - Matemaattiset ja biokemialliset yhtälöt solutasolla
 
-2. [**Alkuaineiden Valinta ja Ravinteiden Hallinta (Nutrient System)**](Element-Selection-and-Nutrients.md)
+3. [**Alkuaineiden Valinta ja Ravinteiden Hallinta (Nutrient System)**](Element-Selection-and-Nutrients.md)
    - Interaktiivinen ja responsiivinen Jaksollinen Järjestelmä (`ElementSelectionModal`)
    - Tärkeimpien kasviravinteiden pikavalitsimet (`FlutterQuickActions`)
    - CPK-standardin mukainen värijärjestelmä
    - Opetukselliset infokortit ja biologiset puutosoireet
 
-3. [**Biofysikaalinen Simulaatiomalli (SPAC & Biophysics)**](SPAC-Simulation-and-Biophysics.md)
+4. [**Biofysikaalinen Simulaatiomalli (SPAC & Biophysics)**](SPAC-Simulation-and-Biophysics.md)
    - 1D Richardsin yhtälö ja van Genuchten -hydrauliikka
    - Farquhar-von Caemmerer-Berry (FvCB) fotosynteesi ja Tardieu-stomatamalli
    - Redox-tikapuut ja Nernst-yhtälö
    - Michaelis-Menten entsyymikinetiikka ja typen kierto (DNDC)
 
-4. [**Logic Lab - Visuaalinen Kaavaeditori**](Logic-Lab.md)
+5. [**Logic Lab - Visuaalinen Kaavaeditori**](Logic-Lab.md)
    - Node-pohjainen graafieditori
    - Tuetut matemaattiset ja biofysikaaliset funktiot
    - Reaaliaikainen evaluointi simulaatiotilasta
 
-5. [**Arkkitehtuuri ja Teknologia (Architecture & Tech Stack)**](Architecture-and-Platform-Support.md)
-   - Flutter 3.47+ & Flame ECS -arkkitehtuuri
+6. [**Arkkitehtuuri ja Teknologia (Architecture & Tech Stack)**](Architecture-and-Platform-Support.md)
+   - Flutter 3.50+ & Flame -arkkitehtuuri
    - Reaktiivinen tilanhallinta (Riverpod) ja Isolate-fysiikka
    - Android-alustan modernisointi (Gradle 9.1.0, AGP 9.0.1, Kotlin 2.3.20)
-   - Laadunvarmistus ja testaus (75 automatisoitua testiä)
+   - Laadunvarmistus ja testaus (yli 320 automatisoitua testiä ja CI-laatuportit)
+
+7. [**Avoin kehitys ja ilmaiset kehitystyökalut (Open Development & Free Tooling)**](Open-Development-and-Free-Tooling.md)
+   - Malli SoilScopen kehittämiseen myös maksuttomilla tekoälytyökaluilla (esim. Freebuff)
+   - Tieteellinen toistettavuus, tietosuoja ja deterministiset laatuportit
+   - Linkki tutkimusdokumenttiin (`docs/`)
 
 ---
 

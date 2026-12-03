@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:isolate';
-import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../core/debug_log.dart';
@@ -84,10 +83,10 @@ void particleIsolateEntry(ParticleIsolateBootstrap bootstrap) {
 
   List<Particle> particles = [];
   bool isRunning = false;
-  double minX = -7400;
-  double maxX = 8600;
-  double worldHeight = 1000;
-  double surfaceY = 450;
+  double minX = 0;
+  double maxX = 1200;
+  double worldHeight = 900;
+  double surfaceY = 630;
   double currentTemperature = 293.15;
   List<({double x, double y, int type})> currentHotspots = [];
   double currentFriction = 1.0;
@@ -280,157 +279,154 @@ class ParticlePhysicsIsolateManager {
   }
 
   bool _isWebRunning = false;
-  Float32List _webParticleData = Float32List(0);
+  int _webLoopGeneration = 0;
+  List<Particle> _webParticles = [];
   double _webLastTickTime = 0;
+  double _webElapsedTime = 0;
+  double _webMinX = 0;
+  double _webMaxX = 1200;
+  double _webWorldHeight = 900;
+  double _webSurfaceY = 630;
 
-  // Web environment state
+  // Web environment state (mirrors native isolate environment)
   double _webTemperature = 293.15;
+  List<({double x, double y, int type})> _webHotspots = [];
   double _webFriction = 1.0;
+  bool _webIsAnaerobic = false;
   double _webWaterFlux = 0.0;
+  double _webCnRatio = 10.0;
+  List<double>? _webVisibleRect;
+  double _webWindDrift = 10.0;
+  double _webWindNoise = 15.0;
   double _webFlowBoost = 1.0;
+
+  Float32List _encodeWebParticles() {
+    final buffer = Float32List(_webParticles.length * 10);
+    for (int i = 0; i < _webParticles.length; i++) {
+      final p = _webParticles[i];
+      final offset = i * 10;
+      buffer[offset] = p.id.toDouble();
+      buffer[offset + 1] = p.x;
+      buffer[offset + 2] = p.y;
+      buffer[offset + 3] = p.vx;
+      buffer[offset + 4] = p.vy;
+      buffer[offset + 5] = p.type.index.toDouble();
+      buffer[offset + 6] = p.calculateVisualState();
+      buffer[offset + 7] = p.x0;
+      buffer[offset + 8] = p.y0;
+      buffer[offset + 9] = p.t;
+    }
+    return buffer;
+  }
 
   void _processWebCommand(ParticleCommand cmd) {
     if (cmd is StartParticles) {
+      _webMinX = cmd.minX;
+      _webMaxX = cmd.maxX;
+      _webWorldHeight = cmd.height;
+      _webSurfaceY = cmd.surfaceY;
       if (!_isWebRunning) {
         _isWebRunning = true;
-        _runWebLoop();
+        final generation = ++_webLoopGeneration;
+        _runWebLoop(generation);
       }
     } else if (cmd is StopParticles) {
       _isWebRunning = false;
+      _webLoopGeneration++;
     } else if (cmd is AddParticles) {
-      // Convert List<List<double>> to Float32List
-      final count = cmd.newParticles.length;
-      final newData = Float32List(count * 10);
-      for (int i = 0; i < count; i++) {
-        final pData = cmd.newParticles[i];
+      for (final pData in cmd.newParticles) {
         if (pData.length < 7) continue;
-        final offset = i * 10;
-        final p = Particle.fromData(pData);
-        
-        newData[offset] = p.id.toDouble();
-        newData[offset + 1] = p.x;
-        newData[offset + 2] = p.y;
-        newData[offset + 3] = p.vx;
-        newData[offset + 4] = p.vy;
-        newData[offset + 5] = p.type.index.toDouble();
-        newData[offset + 6] = p.calculateVisualState();
-        newData[offset + 7] = p.x0;
-        newData[offset + 8] = p.y0;
-        newData[offset + 9] = p.t;
+        _webParticles.add(Particle.fromData(pData));
       }
-
-      final newList = Float32List(_webParticleData.length + newData.length);
-      newList.setAll(0, _webParticleData);
-      newList.setAll(_webParticleData.length, newData);
-      _webParticleData = newList;
+      if (_webParticles.length > 400) {
+        _webParticles.removeRange(0, _webParticles.length - 400);
+      }
+      if (!_isWebRunning && !_outputController.isClosed) {
+        _outputController.add(_encodeWebParticles());
+      }
     } else if (cmd is SetParticles) {
-      final count = cmd.particles.length;
-      final newData = Float32List(count * 10);
-      for (int i = 0; i < count; i++) {
-        final pData = cmd.particles[i];
-        if (pData.length < 7) continue;
-        final offset = i * 10;
-        final p = Particle.fromData(pData);
-        
-        newData[offset] = p.id.toDouble();
-        newData[offset + 1] = p.x;
-        newData[offset + 2] = p.y;
-        newData[offset + 3] = p.vx;
-        newData[offset + 4] = p.vy;
-        newData[offset + 5] = p.type.index.toDouble();
-        newData[offset + 6] = p.calculateVisualState();
-        newData[offset + 7] = p.x0;
-        newData[offset + 8] = p.y0;
-        newData[offset + 9] = p.t;
+      _webParticles = [
+        for (final pData in cmd.particles)
+          if (pData.length >= 7) Particle.fromData(pData),
+      ];
+      if (_webParticles.length > 400) {
+        _webParticles = _webParticles.sublist(0, 400);
       }
-      _webParticleData = newData;
+      if (!_isWebRunning && !_outputController.isClosed) {
+        _outputController.add(_encodeWebParticles());
+      }
     } else if (cmd is UpdateEnvironment) {
       _webTemperature = cmd.temperature;
+      _webHotspots = cmd.hotspots
+          .map((h) => (x: h[0], y: h[1], type: h[2].toInt()))
+          .toList();
       _webFriction = cmd.friction;
+      _webIsAnaerobic = cmd.isAnaerobic;
       _webWaterFlux = cmd.waterFlux;
+      _webCnRatio = cmd.cnRatio;
+      _webVisibleRect = cmd.visibleRect;
+      _webWindDrift = cmd.windDrift;
+      _webWindNoise = cmd.windNoise;
       _webFlowBoost = cmd.flowBoost;
     } else if (cmd is RemoveParticles) {
-      if (_webParticleData.isEmpty) return;
-
-      final List<double> filtered = [];
+      if (_webParticles.isEmpty) return;
       int removedCount = 0;
-      for (int i = 0; i < _webParticleData.length; i += 10) {
-        final typeIndex = _webParticleData[i + 5].toInt();
-        if (typeIndex == cmd.typeIndex && removedCount < cmd.count) {
+      _webParticles.removeWhere((p) {
+        if (p.type.index == cmd.typeIndex && removedCount < cmd.count) {
           removedCount++;
-          continue;
+          return true;
         }
-        for (int j = 0; j < 10; j++) {
-          filtered.add(_webParticleData[i + j]);
-        }
-      }
-      _webParticleData = Float32List.fromList(filtered);
+        return false;
+      });
     }
   }
 
-  void _runWebLoop() async {
+  void _runWebLoop(int generation) async {
     _webLastTickTime = DateTime.now().millisecondsSinceEpoch / 1000.0;
-    while (_isWebRunning) {
+    while (_isWebRunning && generation == _webLoopGeneration) {
       final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
       final dt = (now - _webLastTickTime).clamp(0.001, 0.1);
       _webLastTickTime = now;
+      _webElapsedTime += dt;
 
-      if (_webParticleData.isNotEmpty) {
-        // Simple Euler integration for Web mode fallback
-        // Particle format: [id, x, y, vx, vy, life, type, charge, mass, radius] (stride 10)
-        for (int i = 0; i < _webParticleData.length; i += 10) {
-          // Apply Brownian motion based on temperature (jitter)
-          final tempC = _webTemperature - 273.15;
-          final jitter = math.max(0.0, tempC) * 0.005;
-          _webParticleData[i + 3] += (math.Random().nextDouble() - 0.5) * jitter;
-          _webParticleData[i + 4] += (math.Random().nextDouble() - 0.5) * jitter;
+      if (_webParticles.isNotEmpty) {
+        ParticlePhysicsSolver.updateParticles(
+          _webParticles,
+          dt,
+          _webElapsedTime,
+          _webMinX,
+          _webMaxX,
+          _webWorldHeight,
+          _webSurfaceY,
+          temperatureK: _webTemperature,
+          hotspots: _webHotspots,
+          friction: _webFriction,
+          isAnaerobic: _webIsAnaerobic,
+          waterFlux: _webWaterFlux,
+          cnRatio: _webCnRatio,
+          visibleRect: _webVisibleRect,
+          windDrift: _webWindDrift,
+          windNoise: _webWindNoise,
+          flowBoost: _webFlowBoost,
+        );
+        _webParticles.removeWhere((p) => p.life <= 0);
 
-          // Apply water flux (vertical drift)
-          _webParticleData[i + 2] += _webWaterFlux * dt * 50.0 * _webFlowBoost; // Scaled for visual effect
-
-          // Apply velocity (Euler)
-          _webParticleData[i + 1] += _webParticleData[i + 3] * dt * _webFlowBoost;
-          _webParticleData[i + 2] += _webParticleData[i + 4] * dt * _webFlowBoost;
-
-          // Apply friction
-          _webParticleData[i + 3] *= (1.0 - _webFriction * dt);
-          _webParticleData[i + 4] *= (1.0 - _webFriction * dt);
-          
-          // Natural aging
-          double life = _webParticleData[i + 6].abs() % 1.0;
-          life -= 0.01 * dt * _webFlowBoost;
-          if (life < 0) life = 0;
-          
-          // Re-encode state (simple version for web loop)
-          final bool isImmobilized = _webParticleData[i + 6] < 0;
-          _webParticleData[i + 6] = isImmobilized ? -life : life;
-        }
-
-        // Emit data & update counts
         _msgCount++;
         if (_msgCount % 10 == 0) {
           _counts.clear();
-          final List<double> living = [];
-          for (int i = 0; i < _webParticleData.length; i += 10) {
-            final life = _webParticleData[i + 6].abs();
-            // If life is tiny or 0, consider it dead
-            if (life < 0.01) continue;
-
-            final type = _webParticleData[i + 5].toInt();
-            _counts[type] = (_counts[type] ?? 0) + 1;
-            for (int j = 0; j < 10; j++) {
-              living.add(_webParticleData[i + j]);
-            }
+          for (final p in _webParticles) {
+            _counts[p.type.index] = (_counts[p.type.index] ?? 0) + 1;
           }
-          _webParticleData = Float32List.fromList(living);
         }
 
         if (!_outputController.isClosed) {
-          _outputController.add(_webParticleData);
+          _outputController.add(_encodeWebParticles());
         }
       }
 
-      await Future.delayed(const Duration(milliseconds: 32)); // ~30 FPS
+      await Future.delayed(
+        const Duration(milliseconds: SimulationConstants.physicsTickMs),
+      );
     }
   }
 

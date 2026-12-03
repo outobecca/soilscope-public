@@ -142,6 +142,30 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
 }
 
 void main() {
+  testWidgets(
+    'upper band of a wet top soil layer stays selectable over wetting front',
+    (tester) async {
+      final harness = await _pumpSimulation(tester);
+      final game = harness.game;
+      final container = harness.container;
+
+      // Tap right inside the upper 20px band of the wet top layer (where
+      // WettingFrontComponent's old full-width 56px hitbox stole every tap).
+      await tester.tapAt(
+        harness.screenOfWorld(
+          Vector2(game.soilLeftX + 260, game.soilSurfaceY + 18),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(
+        container.read(simulationSessionProvider).selectedLayerId,
+        'topsoil',
+      );
+      expect(container.read(uIStateProvider)?.sourceId, 'soil-layer-topsoil');
+    },
+  );
+
   testWidgets('layer, shoot and root taps select their canvas targets', (
     tester,
   ) async {

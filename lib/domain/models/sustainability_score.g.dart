@@ -14,6 +14,8 @@ _SustainabilityScore _$SustainabilityScoreFromJson(Map<String, dynamic> json) =>
       environmentalImpact:
           (json['environmentalImpact'] as num?)?.toDouble() ?? 0.0,
       totalSoilHealth: (json['totalSoilHealth'] as num?)?.toDouble() ?? 0.0,
+      cumulativeNitrateLeached:
+          (json['cumulativeNitrateLeached'] as num?)?.toDouble() ?? 0.0,
       metObjectiveIds:
           (json['metObjectiveIds'] as List<dynamic>?)
               ?.map((e) => e as String)
@@ -29,5 +31,6 @@ Map<String, dynamic> _$SustainabilityScoreToJson(
   'biodiversityScore': instance.biodiversityScore,
   'environmentalImpact': instance.environmentalImpact,
   'totalSoilHealth': instance.totalSoilHealth,
+  'cumulativeNitrateLeached': instance.cumulativeNitrateLeached,
   'metObjectiveIds': instance.metObjectiveIds,
 };

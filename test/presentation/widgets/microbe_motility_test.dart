@@ -44,10 +44,10 @@ void main() {
         MicrobeMotility.visibleClusterCount(0),
         MicrobeMotility.minVisibleClusters,
       );
-      expect(MicrobeMotility.visibleClusterCount(1), 5);
-      expect(MicrobeMotility.visibleClusterCount(2), 10);
+      expect(MicrobeMotility.visibleClusterCount(100), 5);
+      expect(MicrobeMotility.visibleClusterCount(200), 10);
       expect(
-        MicrobeMotility.visibleClusterCount(100),
+        MicrobeMotility.visibleClusterCount(500),
         MicrobeMotility.maxVisibleClusters,
       );
     });

@@ -4,6 +4,7 @@ import '../../models/soil_profile.dart';
 import '../../models/soil_layer.dart';
 import '../../../core/simulation_constants.dart';
 import '../../../core/model_config.dart';
+import 'root_architecture_solver.dart';
 
 /// Logic for plant nutrient uptake and stress factors (N-stress, Toxicity).
 /// Implements biophysical transport mechanisms based on Finnish botanical definitions:
@@ -39,30 +40,55 @@ class PlantNutrientUptakeSolver {
     List<double> layerWeights,
     double totalRootWeight,
     double actualTranspiration,
-    double dt,
-  ) {
-    double totalNUptake = 0.0;
-    double totalPUptake = 0.0;
-    double totalCaUptake = 0.0;
-    double totalMgUptake = 0.0;
+    double dt, {
+    double mycorrhizaColonization = 0.0,
+    double mycorrhizalNUptake = 0.0, // mg N / s already delivered by MycorrhizaSolver
+    double mycorrhizalPUptake = 0.0, // mg P / s already delivered by MycorrhizaSolver
+  }) {
+    double totalNUptake = math.max(0.0, mycorrhizalNUptake); // mg N / s
+    double totalPUptake = math.max(0.0, mycorrhizalPUptake); // mg P / s
+    double totalCaUptake = 0.0; // mg Ca / s
+    double totalMgUptake = 0.0; // mg Mg / s
 
     final List<SoilLayer> nextLayers = List.from(profile.layers);
 
-    // ATP availability based on plant biomass and turgor (energy proxy)
+    // ATP availability based on plant biomass and normalized turgor (energy proxy)
     final double atpAvailability =
-        (plant.totalBiomass / 1000.0).clamp(0.1, 1.5) * plant.turgorPressure;
+        (plant.totalBiomass / 1000.0).clamp(0.1, 1.5) *
+        (plant.turgorPressure / 0.8).clamp(0.1, 1.2);
+    // Root active-uptake capacity scales with root biomass [mg/s]
+    final double rootScale = (plant.rootBiomass / 1000.0).clamp(0.05, 5.0);
+    final double baseEff = ModelConfig.of('plantNutrientUptake.baseEff');
+    // Avoid double-counting mycorrhizal uptake when MycorrhizaSolver already
+    // transferred explicit P/N fluxes before PlantSolver ran.
+    final double mycoPBoost = mycorrhizalPUptake > 0.0
+        ? 1.0
+        : (1.0 + mycorrhizaColonization.clamp(0.0, 1.0) * 0.5);
+    final double mycoNBoost = mycorrhizalNUptake > 0.0
+        ? 1.0
+        : (1.0 + mycorrhizaColonization.clamp(0.0, 1.0) * 0.25);
+
+    final double nitrateMax = ModelConfig.of('nitrateMax');
+    final double ammoniumMax = ModelConfig.of('ammoniumMax');
+    final double phosphateMax = ModelConfig.of('phosphateMax');
+    final double calciumMax = ModelConfig.of('solutionCalciumMax');
+    final double magnesiumMax = ModelConfig.of('solutionMagnesiumMax');
 
     if (totalRootWeight > 0) {
       for (int i = 0; i < profile.layers.length; i++) {
         final layer = profile.layers[i];
+        final bool isLast = i == profile.layers.length - 1;
 
         // --- HOTSPOT MAINTENANCE ---
         final rootTipsInLayer = plant.rootSystem
             .where(
               (n) =>
                   n.isTip &&
-                  n.z >= layer.depth &&
-                  n.z <= layer.depth + layer.thickness,
+                  RootArchitectureSolver.isNodeInLayer(
+                    n.z,
+                    layer,
+                    isLastLayer: isLast,
+                  ),
             )
             .toList();
 
@@ -76,112 +102,188 @@ class PlantNutrientUptakeSolver {
 
         if (layerWeights[i] > 0) {
           final double rootFraction = layerWeights[i] / totalRootWeight;
+          final double soilMassPerM2 = math.max(
+            1.0,
+            layer.bulkDensity * layer.thickness,
+          );
+          final double theta = layer.waterContent.clamp(0.02, 1.0);
+          // Pore-water concentration scale: mg/kg * (rho / theta) = mg / m³ water
+          final double poreScale = layer.bulkDensity / theta;
 
           // 1. Proton Pump Activity (H+ Efflux)
-          // Pumps H+ out, creating a gradient and acidifying the rhizosphere.
           final hEfflux = _calculateProtonPumpFlux(layer.ph, atpAvailability);
 
-          // HOTSPOT BOOST: Hotspots aggregate H+ efflux significantly
           final double hotspotIntensity = updatedLayer.hotspots.fold(
             0.0,
             (sum, h) => sum + h.intensity,
           );
           final double totalHEfflux = hEfflux * (1.0 + hotspotIntensity * 2.0);
 
-          // 2. Transporter-Specific Fluxes (mg/kg/s proxy)
+          // 2. Active Transporter Fluxes [mg / s]
+          final double mineralN = layer.nitrateContent + layer.ammoniumContent;
+          final double nActiveRate =
+              _calculateSymportFlux(
+                mineralN,
+                layer.ph,
+                targetVm,
+                atpAvailability,
+              ) *
+              baseEff *
+              rootScale *
+              2.5e-2 *
+              mycoNBoost *
+              rootFraction;
 
-          // Nitrate (NO3-) - Symporters (uses H+ gradient)
-          final nFlux = _calculateSymportFlux(
-            layer.nitrateContent + layer.ammoniumContent,
-            layer.ph,
-            targetVm,
-            atpAvailability,
-          );
-
-          // Phosphate (H2PO4-) - Symporters (highly pH sensitive)
+          // Phosphate (H2PO4-) - highly pH sensitive
           double pAvailability = 1.0;
           if (layer.ph < 6.0) {
             pAvailability = math.max(0.2, 1.0 - (6.0 - layer.ph));
           } else if (layer.ph > 7.5) {
             pAvailability = math.max(0.4, 1.0 - (layer.ph - 7.5) * 0.5);
           }
-
-          // Hotspot bonus for P availability (organic acid exudation proxy)
           pAvailability = (pAvailability * (1.0 + hotspotIntensity * 0.5))
               .clamp(0.0, 1.0);
 
-          final pFlux = _calculateSymportFlux(
-            layer.phosphateContent * pAvailability,
-            layer.ph,
-            targetVm,
-            atpAvailability,
+          final double pActiveRate =
+              _calculateSymportFlux(
+                layer.phosphateContent * pAvailability,
+                layer.ph,
+                targetVm,
+                atpAvailability,
+              ) *
+              baseEff *
+              rootScale *
+              4.0e-3 *
+              mycoPBoost *
+              rootFraction;
+
+          // Ca and Mg - Passive Channels [mg / s]
+          final double caActiveRate =
+              _calculateChannelFlux(
+                layer.solutionCalcium,
+                2.0,
+                targetVm,
+                layer.temperature,
+              ) *
+              baseEff *
+              rootScale *
+              1.0e-5 *
+              rootFraction;
+          final double mgActiveRate =
+              _calculateChannelFlux(
+                layer.solutionMagnesium,
+                2.0,
+                targetVm,
+                layer.temperature,
+              ) *
+              baseEff *
+              rootScale *
+              1.0e-5 *
+              rootFraction;
+
+          // 3. Mass Flow contribution [mg / s] = Q_root [m³/s] * C_w [mg/m³ water]
+          final double rootWaterFlow = rootFraction * actualTranspiration;
+          final double nMassFlow = rootWaterFlow * mineralN * poreScale;
+          final double pMassFlow =
+              rootWaterFlow * layer.phosphateContent * pAvailability * poreScale;
+          final double caMassFlow =
+              rootWaterFlow * layer.solutionCalcium * poreScale;
+          final double mgMassFlow =
+              rootWaterFlow * layer.solutionMagnesium * poreScale;
+
+          // Cap uptake by available layer stock to preserve exact mass conservation.
+          final double availNMg = mineralN * soilMassPerM2;
+          final double availPMg = layer.phosphateContent * soilMassPerM2;
+          final double availCaMg = layer.solutionCalcium * soilMassPerM2;
+          final double availMgMg = layer.solutionMagnesium * soilMassPerM2;
+
+          final double nTakenMg = ((nActiveRate + nMassFlow) * dt).clamp(
+            0.0,
+            availNMg * 0.5,
+          );
+          final double pTakenMg = ((pActiveRate + pMassFlow) * dt).clamp(
+            0.0,
+            availPMg * 0.5,
+          );
+          final double caTakenMg = ((caActiveRate + caMassFlow) * dt).clamp(
+            0.0,
+            availCaMg * 0.5,
+          );
+          final double mgTakenMg = ((mgActiveRate + mgMassFlow) * dt).clamp(
+            0.0,
+            availMgMg * 0.5,
           );
 
-          // Ca and Mg - Passive Channels
-          final caFlux = _calculateChannelFlux(
-            layer.solutionCalcium,
-            2.0,
-            targetVm,
-            layer.temperature,
-          );
-          final mgFlux = _calculateChannelFlux(
-            layer.solutionMagnesium,
-            2.0,
-            targetVm,
-            layer.temperature,
-          );
+          final double no3Share = mineralN > 1e-12
+              ? layer.nitrateContent / mineralN
+              : 0.5;
+          final double deltaNo3 = (nTakenMg * no3Share) / soilMassPerM2;
+          final double deltaNh4 = (nTakenMg * (1.0 - no3Share)) / soilMassPerM2;
+          final double deltaP = pTakenMg / soilMassPerM2;
+          final double deltaCa = caTakenMg / soilMassPerM2;
+          final double deltaMg = mgTakenMg / soilMassPerM2;
 
-          // 3. Mass Flow contribution (Transpiration-driven)
-          final massFlowUptake =
-              (layerWeights[i] / totalRootWeight) * actualTranspiration;
-
-          // 4. Update Layer Chemistry Feedback
-          // Acidification from H+ Efflux (approximate pH change)
+          // 4. Update Layer Chemistry & Mass-Conserving Nutrient Depletion
+          // Carbon exudation is applied solely via PlantSolver.accumulateSinks
+          // in SimulationEngine (where it is deducted from plant biomass) to
+          // maintain strict plant-soil carbon mass conservation.
           final double phChange = -totalHEfflux * dt * 0.1;
-          // Labile carbon exudation into hotspots
-          final double carbonExudation =
-              hotspotIntensity * atpAvailability * dt * 0.001;
+          final double newNo3 = (updatedLayer.nitrateContent - deltaNo3).clamp(
+            0.0,
+            nitrateMax,
+          );
+          final double newNh4 = (updatedLayer.ammoniumContent - deltaNh4).clamp(
+            0.0,
+            ammoniumMax,
+          );
 
           nextLayers[i] = updatedLayer.copyWith(
             ph: (updatedLayer.ph + phChange).clamp(3.5, 9.5),
-            labileCarbon: updatedLayer.labileCarbon + carbonExudation,
+            nitrateContent: newNo3,
+            ammoniumContent: newNh4,
+            nitrogenContent: newNo3 + newNh4,
+            phosphateContent: (updatedLayer.phosphateContent - deltaP).clamp(
+              0.0,
+              phosphateMax,
+            ),
+            solutionCalcium: (updatedLayer.solutionCalcium - deltaCa).clamp(
+              0.0,
+              calciumMax,
+            ),
+            solutionMagnesium: (updatedLayer.solutionMagnesium - deltaMg).clamp(
+              0.0,
+              magnesiumMax,
+            ),
           );
 
-          // Aggregate into plant uptake totals
-          final double baseEff = ModelConfig.of('plantNutrientUptake.baseEff');
-          totalNUptake +=
-              (nFlux * baseEff +
-                  massFlowUptake *
-                      (layer.nitrateContent + layer.ammoniumContent)) *
-              rootFraction;
-          totalPUptake +=
-              (pFlux * baseEff +
-                  massFlowUptake * (layer.phosphateContent * pAvailability)) *
-              rootFraction;
-          totalCaUptake +=
-              (caFlux * baseEff + massFlowUptake * layer.solutionCalcium) *
-              rootFraction;
-          totalMgUptake +=
-              (mgFlux * baseEff + massFlowUptake * layer.solutionMagnesium) *
-              rootFraction;
+          if (dt > 0) {
+            totalNUptake += nTakenMg / dt;
+            totalPUptake += pTakenMg / dt;
+            totalCaUptake += caTakenMg / dt;
+            totalMgUptake += mgTakenMg / dt;
+          }
         }
       }
     }
 
-    // Michaelis-Menten nutrient stress response
-    final double kmN = SimulationConstants.nitrogenHalfSat;
-    final double kmP = ModelConfig.of('plantNutrientUptake.kmP');
+    // Michaelis-Menten nutrient stress response on physically matched [mg/s] demand
+    final double kmN = SimulationConstants.nitrogenHalfSat / 30.0;
+    final double kmP = ModelConfig.of('plantNutrientUptake.kmP') / 10.0;
 
-    final double demandN = plant.lai * 20.0 + 1.0;
-    final double demandP = plant.lai * 5.0 + 0.5;
+    final double demandN = plant.lai * 4.0e-4 + 1.0e-4; // mg N / s
+    final double demandP = plant.lai * 6.0e-5 + 1.5e-5; // mg P / s
 
-    final double concentrationN = totalNUptake / (demandN * 1e-8 + 1e-12);
-    final double concentrationP = totalPUptake / (demandP * 1e-8 + 1e-12);
+    final double supplyRatioN = totalNUptake / demandN;
+    final double supplyRatioP = totalPUptake / demandP;
 
-    final double nStressFactor = (concentrationN / (kmN + concentrationN))
-        .clamp(0.1, 1.0);
-    final double pStressFactor = (concentrationP / (kmP + concentrationP))
-        .clamp(0.1, 1.0);
+    final double nStressFactor = (supplyRatioN / (kmN + supplyRatioN)).clamp(
+      0.1,
+      1.0,
+    );
+    final double pStressFactor = (supplyRatioP / (kmP + supplyRatioP)).clamp(
+      0.1,
+      1.0,
+    );
 
     return (
       totalNUptake,
@@ -264,22 +366,21 @@ class PlantNutrientUptakeSolver {
     final double phCell = ModelConfig.of('plantNutrientUptake.phCell');
     final double dpH = phCell - phSoil;
 
-    // Nernst potential for H+
-    // E_H = (RT/F) * ln([H+]out/[H+]in)
-    // E_H = -0.059 * dpH (at 25C)
-    final double eh = -0.059 * dpH;
+    // Nernst potential for H+:
+    // E_H = (RT/F) * ln([H+]out / [H+]in) = +0.059 * (pH_in - pH_out) at 25°C.
+    // Acidic soil (pH_out < pH_in) raises E_H, increasing the electrochemical
+    // barrier (Vm - E_H becomes more negative) and throttling H+ efflux.
+    final double eh = 0.059 * dpH;
 
-    // Driving force = Vm - Eh
-    // Pump must overcome this electrochemical gradient
+    // Driving force = Vm - Eh (more negative = harder to pump H+ outward)
     final double drivingForce = targetVm - eh;
 
     // Flux is proportional to ATP and reduced by high external H+ (low pH)
-    // and extreme gradient
     final pumpEfficiency = atp * math.exp(drivingForce * 5.0).clamp(0.0, 1.0);
     return pumpEfficiency * 1e-6; // Base flux magnitude
   }
 
-  /// Calculates passive ion flux through channels using Goldmann-Hodgkin-Katz (GHK) logic
+  /// Calculates passive cation influx through channels using Goldman-Hodgkin-Katz (GHK) logic
   static double _calculateChannelFlux(
     double concentration,
     double z,
@@ -288,18 +389,22 @@ class PlantNutrientUptakeSolver {
   ) {
     if (concentration <= 0) return 0.0;
 
-    // GHK simplified flux: J = P * z^2 * (VF/RT) * [C] / (1 - exp(-zVF/RT))
+    // GHK inward flux from external concentration [C]out (with [C]in ≈ 0):
+    // J_in = P * (-xi) / (1 - exp(xi)) * [C]out, where xi = z * Vm * F / (R * T).
+    // For cations (z > 0) and negative Vm (xi < 0), hyperpolarization increases influx.
     final double f = faraday / (gasConstant * tempK);
     final double xi = z * vm * f;
 
     double ghkFactor;
     if (xi.abs() < 1e-4) {
-      ghkFactor = 1.0; // Avoid div by zero
+      ghkFactor = 1.0; // L'Hôpital limit as xi -> 0
+    } else if (xi > 50.0) {
+      ghkFactor = 0.0; // Strong positive interior opposes cation influx
     } else {
-      ghkFactor = xi / (1.0 - math.exp(-xi));
+      ghkFactor = (-xi) / (1.0 - math.exp(xi));
     }
 
-    return concentration * ghkFactor.abs();
+    return concentration * math.max(0.0, ghkFactor);
   }
 
   /// Calculates secondary active transport (Symport) coupled to H+ gradient
@@ -330,12 +435,17 @@ class PlantNutrientUptakeSolver {
     double toxicityFactor = 1.0;
     if (plant.rootSystem.isEmpty) return 1.0;
 
-    for (final layer in profile.layers) {
+    for (int i = 0; i < profile.layers.length; i++) {
+      final layer = profile.layers[i];
+      final bool isLast = i == profile.layers.length - 1;
       final double rootWeight =
           plant.rootSystem
               .where(
-                (n) =>
-                    n.z >= layer.depth && n.z <= layer.depth + layer.thickness,
+                (n) => RootArchitectureSolver.isNodeInLayer(
+                  n.z,
+                  layer,
+                  isLastLayer: isLast,
+                ),
               )
               .length /
           plant.rootSystem.length.toDouble();

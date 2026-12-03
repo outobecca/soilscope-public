@@ -252,60 +252,124 @@ extension _LogicLabExamples on _LogicLabScreenState {
 
   void _initFarquharGraph() {
     _currentExample = 'farquhar';
-    // Farquhar fotosynteesi
+    // Coupled FvCB C3 photosynthesis: min(Rubisco-limited Ac, Light-limited Aj).
+    // Wired to live PAR and atmospheric CO2 so Context Banner solar edits
+    // dynamically drive the light-response curve.
     final nodes = [
       LogicNode(
-        id: 'const_ci',
-        label: 'Ci (µmol/mol)',
+        id: 'in_co2_ppm',
+        label: 'Ca CO₂ (ppm)',
+        type: NodeType.input,
+        operation: 'co2_ppm',
+        position: const Offset(40, 40),
+      ),
+      LogicNode(
+        id: 'const_ci_ca',
+        label: 'Ci/Ca Ratio',
         type: NodeType.constant,
-        value: 250.0,
+        value: 0.70,
         isEditable: true,
-        position: const Offset(50, 80),
+        position: const Offset(40, 130),
+      ),
+      LogicNode(
+        id: 'math_ci',
+        label: 'Ci (µmol/mol)',
+        type: NodeType.math,
+        operation: '*',
+        position: const Offset(230, 80),
       ),
       LogicNode(
         id: 'const_vcmax',
         label: 'Vcmax',
         type: NodeType.constant,
-        value: 80.0,
+        value: ModelConfig.of('plantBiomass.vcmax25'),
         isEditable: true,
-        position: const Offset(50, 180),
+        position: const Offset(230, 180),
       ),
       LogicNode(
         id: 'const_kc',
         label: 'Kc',
         type: NodeType.constant,
-        value: 404.0,
+        value: ModelConfig.of('plantBiomass.kc25'),
         isEditable: true,
-        position: const Offset(50, 280),
+        position: const Offset(230, 270),
       ),
       LogicNode(
         id: 'const_o',
         label: 'O (mmol/mol)',
         type: NodeType.constant,
-        value: 210.0,
+        value: ModelConfig.of('plantBiomass.oi'),
         isEditable: true,
-        position: const Offset(50, 380),
+        position: const Offset(230, 360),
       ),
-
       LogicNode(
         id: 'func_farq',
-        label: 'Farquhar An',
+        label: 'Farquhar Ac',
         type: NodeType.function,
         operation: 'Farquhar',
-        position: const Offset(300, 220),
+        position: const Offset(450, 190),
+      ),
+      LogicNode(
+        id: 'in_par',
+        label: 'PAR (µmol/m²/s)',
+        type: NodeType.input,
+        operation: 'par',
+        position: const Offset(40, 440),
+      ),
+      LogicNode(
+        id: 'const_ajmax',
+        label: 'Aj_max',
+        type: NodeType.constant,
+        value: ModelConfig.of('plantBiomass.jmax25') / 4.0,
+        isEditable: true,
+        position: const Offset(40, 530),
+      ),
+      LogicNode(
+        id: 'const_km_par',
+        label: 'Km PAR',
+        type: NodeType.constant,
+        value: 300.0,
+        isEditable: true,
+        position: const Offset(40, 620),
+      ),
+      LogicNode(
+        id: 'func_light',
+        label: 'Light-limited Aj',
+        type: NodeType.function,
+        operation: 'MM',
+        position: const Offset(450, 480),
+      ),
+      LogicNode(
+        id: 'math_min_an',
+        label: 'min(Ac, Aj)',
+        type: NodeType.math,
+        operation: 'min',
+        position: const Offset(680, 330),
       ),
       LogicNode(
         id: 'out_an',
         label: 'Photosynthesis',
         type: NodeType.output,
         operation: 'out',
-        position: const Offset(540, 220),
+        position: const Offset(890, 330),
       ),
     ];
 
     final connections = [
       NodeConnection(
-        fromNodeId: 'const_ci',
+        fromNodeId: 'in_co2_ppm',
+        fromPortIndex: 0,
+        toNodeId: 'math_ci',
+        toPortIndex: 0,
+      ),
+      NodeConnection(
+        fromNodeId: 'const_ci_ca',
+        fromPortIndex: 0,
+        toNodeId: 'math_ci',
+        toPortIndex: 1,
+      ),
+      NodeConnection(
+        fromNodeId: 'math_ci',
         fromPortIndex: 0,
         toNodeId: 'func_farq',
         toPortIndex: 0,
@@ -329,7 +393,37 @@ extension _LogicLabExamples on _LogicLabScreenState {
         toPortIndex: 3,
       ),
       NodeConnection(
+        fromNodeId: 'in_par',
+        fromPortIndex: 0,
+        toNodeId: 'func_light',
+        toPortIndex: 0,
+      ),
+      NodeConnection(
+        fromNodeId: 'const_ajmax',
+        fromPortIndex: 0,
+        toNodeId: 'func_light',
+        toPortIndex: 1,
+      ),
+      NodeConnection(
+        fromNodeId: 'const_km_par',
+        fromPortIndex: 0,
+        toNodeId: 'func_light',
+        toPortIndex: 2,
+      ),
+      NodeConnection(
         fromNodeId: 'func_farq',
+        fromPortIndex: 0,
+        toNodeId: 'math_min_an',
+        toPortIndex: 0,
+      ),
+      NodeConnection(
+        fromNodeId: 'func_light',
+        fromPortIndex: 0,
+        toNodeId: 'math_min_an',
+        toPortIndex: 1,
+      ),
+      NodeConnection(
+        fromNodeId: 'math_min_an',
         fromPortIndex: 0,
         toNodeId: 'out_an',
         toPortIndex: 0,
@@ -341,11 +435,13 @@ extension _LogicLabExamples on _LogicLabScreenState {
 
   void _initRedoxGraph() {
     _currentExample = 'redox';
-    // Redox TEA (Terminal Electron Acceptors)
+    // Redox TEA (Terminal Electron Acceptors):
+    // Wired to live soil redox ratio so Context Banner Eh edits (including
+    // anaerobic Eh < 0 mV) round-trip accurately into pe.
     final nodes = [
       LogicNode(
         id: 'const_pe0',
-        label: 'pe⁰ (O₂→H₂O)',
+        label: 'pe⁰ (O₂→H₂O, pH 7)',
         type: NodeType.constant,
         value: 13.75,
         isEditable: true,
@@ -353,9 +449,9 @@ extension _LogicLabExamples on _LogicLabScreenState {
       ),
       LogicNode(
         id: 'in_ratio',
-        label: '[red]/[ox]',
+        label: '[red]/[ox] (live Eh)',
         type: NodeType.input,
-        operation: 'saturation',
+        operation: 'redox_ratio',
         position: const Offset(50, 180),
       ),
       LogicNode(

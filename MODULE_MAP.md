@@ -36,7 +36,6 @@ From `pubspec.yaml`:
 | `flame_riverpod` | `^5.5.2` | Bridges Flame components with Riverpod providers |
 | `flame_svg` | `^2.0.0` | SVG rendering inside Flame |
 | `flutter_svg` | `^2.2.4` | SVG rendering in Flutter widgets |
-| `oxygen` | `^0.3.1` | Lightweight ECS utilities |
 | `material_ui` | `^1.11.0` | UI components & `Color` / `Offset` types (also imported by `cpk_standards.dart`, `periodic_table.dart`, `logic_lab/models.dart`) |
 | `cupertino_ui` | `^1.1.6` | Cupertino UI components |
 | `flutter_riverpod` | `^3.2.1` | Reactive state management in Flutter |

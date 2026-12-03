@@ -32,6 +32,9 @@ class PlantSolver {
     double? atmCO2,
     double relativeHumidity = 0.5,
     double? solarRadiation,
+    double mycorrhizaColonization = 0.0,
+    double mycorrhizalNUptake = 0.0,
+    double mycorrhizalPUptake = 0.0,
   }) {
     final double co2 = atmCO2 ?? SimulationConstants.atmCO2Default;
     final double maxSubStep = ModelConfig.of('plant.maxSubStep'); // 30 mins
@@ -50,6 +53,9 @@ class PlantSolver {
         atmCO2: co2,
         relativeHumidity: relativeHumidity,
         solarRadiation: solarRadiation,
+        mycorrhizaColonization: mycorrhizaColonization,
+        mycorrhizalNUptake: mycorrhizalNUptake,
+        mycorrhizalPUptake: mycorrhizalPUptake,
       );
       currentPlant = nextPlant;
       currentLayers = nextLayers;
@@ -65,42 +71,43 @@ class PlantSolver {
     double? atmCO2,
     double relativeHumidity = 0.5,
     double? solarRadiation,
+    double mycorrhizaColonization = 0.0,
+    double mycorrhizalNUptake = 0.0,
+    double mycorrhizalPUptake = 0.0,
   }) {
     final double co2 = atmCO2 ?? SimulationConstants.atmCO2Default;
     // 1. Calculate root layer weights for water/nutrient distribution
     final (layerWeights, totalRootWeight) =
         RootArchitectureSolver.calculateLayerWeights(plant, profile);
 
-    // 2. SPAC Hydraulics - THE KEY IMPROVEMENT
-    // Calculate VPD with actual relative humidity
+    // Unified solar-to-PAR conversion (~45% PAR energy * 4.57 µmol/J ≈ 2.1)
+    // matching BiophysicalState.par.
+    final double par = solarRadiation != null ? solarRadiation * 2.1 : 500.0;
+
+    // 2. SPAC Hydraulics (coupled with VPD, light, and root-zone hypoxia)
     final vpd = PlantHydraulicsSolver.calculateVPD(
       airTemperature,
       relativeHumidity: relativeHumidity,
     );
 
-    // Calculate actual transpiration (limited by soil water availability)
-    // This replaces the old "potential = actual" assumption
     final spacResult = PlantHydraulicsSolver.calculateActualTranspiration(
       plant,
       profile,
       layerWeights,
       totalRootWeight,
       vpd,
-      plant.psiLeaf, // Previous leaf water potential
+      plant.psiLeaf,
       dt,
+      par: par,
     );
 
-    // Calculate turgor from leaf water potential (not soil potential!)
     final turgor = PlantHydraulicsSolver.calculateTurgor(spacResult.psiLeaf);
-
-    // Calculate water stress for growth reduction and visualization
     final waterStress = PlantHydraulicsSolver.calculateWaterStressIndex(
       spacResult.psiLeaf,
     );
     final rwc = PlantHydraulicsSolver.calculateRWC(spacResult.psiLeaf);
 
-    // 3. Nutrients & Stress Factors
-    // Use ACTUAL transpiration for nutrient uptake (mass flow)
+    // 3. Nutrients & Stress Factors (mass-conserving active + mass flow uptake)
     final (
       nUptake,
       pUptake,
@@ -116,6 +123,9 @@ class PlantSolver {
       totalRootWeight,
       spacResult.transpiration,
       dt,
+      mycorrhizaColonization: mycorrhizaColonization,
+      mycorrhizalNUptake: mycorrhizalNUptake,
+      mycorrhizalPUptake: mycorrhizalPUptake,
     );
     final combinedNutrientStress = math.min(nStress, pStress);
     final toxicity = PlantNutrientUptakeSolver.calculateToxicityFactor(
@@ -130,10 +140,8 @@ class PlantSolver {
             (SimulationConstants.atmCO2Default +
                 SimulationConstants.co2HalfSat));
 
-    // 4. Growth & Biomass
-    // Growth is now also reduced by water stress
-    final waterStressFactor =
-        1.0 - waterStress * 0.8; // Max 80% reduction under severe stress
+    // 4. Growth & Biomass (FvCB photosynthesis coupled to current gs & stresses)
+    final waterStressFactor = 1.0 - waterStress * 0.8;
     final growthRate =
         PlantBiomassSolver.calculateGrowthRate(
           plant,
@@ -144,10 +152,6 @@ class PlantSolver {
         ) *
         waterStressFactor;
 
-    // Calculate PAR from solar radiation (W/m² to µmol m⁻² s⁻¹, factor ≈ 4.57)
-    // Reference: McCree (1972)
-    final double par = solarRadiation != null ? solarRadiation * 4.57 : 500.0;
-
     final (newTotalB, newRootB) = PlantBiomassSolver.calculateBiomass(
       plant,
       growthRate,
@@ -156,13 +160,23 @@ class PlantSolver {
       dt,
       co2Concentration: co2,
       par: par,
+      stomatalConductance: spacResult.gs,
+      nutrientStress: combinedNutrientStress,
+      waterStress: waterStress,
+      toxicityFactor: toxicity,
     );
 
-    final newHeight = (plant.height + growthRate * dt).clamp(
+    // Structural expansion (height, LAI, roots) requires positive carbon gain.
+    final double netBiomassGain = newTotalB - plant.totalBiomass;
+    final double effectiveExpansionRate = netBiomassGain > 0.0
+        ? growthRate
+        : 0.0;
+
+    final newHeight = (plant.height + effectiveExpansionRate * dt).clamp(
       0.0,
       PlantBiomassSolver.maxHeight,
     );
-    final newLai = (plant.lai + growthRate * dt * 5.0).clamp(
+    final newLai = (plant.lai + effectiveExpansionRate * dt * 5.0).clamp(
       0.1,
       PlantBiomassSolver.maxLai,
     );
@@ -171,14 +185,13 @@ class PlantSolver {
     final newRoots = RootArchitectureSolver.growRoots(
       plant,
       profile,
-      growthRate,
+      effectiveExpansionRate,
       dt,
     );
 
-    // Calculate diagnostic light fields (Beer-Lambert law)
-    final double solarW = solarRadiation ?? 800.0;
+    // Diagnostic light fields (Beer-Lambert law, k = 0.5)
     final double transmission = math.exp(-0.5 * newLai);
-    final double absorbed = solarW * 0.45 * (1.0 - transmission);
+    final double absorbed = par * (1.0 - transmission);
 
     return (
       plant.copyWith(
@@ -186,7 +199,7 @@ class PlantSolver {
         lai: newLai,
         turgorPressure: turgor,
         rootSystem: newRoots,
-        waterUptake: spacResult.transpiration, // NOW ACTUAL, not potential!
+        waterUptake: spacResult.transpiration,
         actualTranspiration: spacResult.transpiration,
         nitrogenUptake: nUptake,
         phosphorusUptake: pUptake,
@@ -195,12 +208,10 @@ class PlantSolver {
         totalBiomass: newTotalB,
         rootBiomass: newRootB,
         age: plant.age + dt / 86400.0,
-        // New SPAC state variables
         psiLeaf: spacResult.psiLeaf,
         stomatalConductance: spacResult.gs,
         waterStressIndex: waterStress,
         relativeWaterContent: rwc,
-        // Diagnostic light fields
         absorbedPAR: absorbed,
         lightTransmission: transmission,
       ),
@@ -208,10 +219,7 @@ class PlantSolver {
     );
   }
 
-  /// Calculates sinks for soil layers (water, nutrients, carbon exudation).
-  /// Now uses ACTUAL transpiration instead of potential.
-  /// Result is accumulated directly into the provided [NutrientBuffer]
-  /// without making any allocations.
+  /// Calculates sinks for soil layers (mass-flow ion transport & root-weighted carbon exudation).
   static void accumulateSinks(
     Plant plant,
     SoilProfile profile,
@@ -222,44 +230,44 @@ class PlantSolver {
     final (layerWeights, totalRootWeight) =
         RootArchitectureSolver.calculateLayerWeights(plant, profile);
 
-    // Use plant's actual transpiration (already calculated with SPAC)
-    // This ensures consistency between plant state and soil sinks
     final actualTrans = plant.actualTranspiration;
 
     if (totalRootWeight > 0 && actualTrans > 0) {
-      for (int i = 0; i < profile.layers.length; i++) {
-        final weight = (layerWeights[i] / totalRootWeight);
+      final double stressFactor = 1.0 + plant.waterStressIndex * 0.5;
+      final double exudationFraction = ModelConfig.of(
+        'plant.exudationFraction',
+      );
 
-        // Compensatory uptake: wetter layers contribute more
-        // This is already accounted for in layerWeights via PlantHydraulicsSolver
+      for (int i = 0; i < profile.layers.length; i++) {
+        if (layerWeights[i] <= 0) continue;
+        final weight = layerWeights[i] / totalRootWeight;
         final double uptakeVelocity = weight * actualTrans;
         final layer = profile.layers[i];
+        final double theta = layer.waterContent.clamp(0.02, 1.0);
+        // Mass-flow depletion rate in [mg/kg/s] = (Q / (theta * thickness)) * C_bulk
+        final double flowRate = uptakeVelocity / (theta * layer.thickness);
 
-        buffer.nitrate[i] +=
-            uptakeVelocity * layer.nitrateContent / layer.thickness;
-        buffer.ammonium[i] +=
-            uptakeVelocity * layer.ammoniumContent / layer.thickness;
-        buffer.potassium[i] +=
-            uptakeVelocity * layer.potassiumContent / layer.thickness;
-        buffer.phosphate[i] +=
-            uptakeVelocity * layer.phosphateContent / layer.thickness;
-        buffer.calcium[i] +=
-            uptakeVelocity * layer.solutionCalcium / layer.thickness;
-        buffer.magnesium[i] +=
-            uptakeVelocity * layer.solutionMagnesium / layer.thickness;
+        buffer.nitrate[i] += flowRate * layer.nitrateContent;
+        buffer.ammonium[i] += flowRate * layer.ammoniumContent;
+        buffer.potassium[i] += flowRate * layer.potassiumContent;
+        buffer.phosphate[i] += flowRate * layer.phosphateContent;
+        buffer.calcium[i] += flowRate * layer.solutionCalcium;
+        buffer.magnesium[i] += flowRate * layer.solutionMagnesium;
 
-        // Root exudation increases under stress (priming effect)
-        // Reference: Canarini et al. (2019) - Root exudation and drought
-        final double stressFactor = 1.0 + plant.waterStressIndex * 0.5;
-        final double exudationFraction = ModelConfig.of(
-          'plant.exudationFraction',
-        );
-        buffer.carbonSource[i] +=
+        // Root exudation [kg C / (m³·s)] scaled to living root carbon stock
+        // (~0.45 mg C / mg dry mass) and daytime stomatal/photosynthetic vigor
+        // so seedlings are not bankrupted under cloudy or hypoxic conditions.
+        final double rootCarbonKg = plant.rootBiomass * 0.45e-6;
+        final double activityFactor =
+            (plant.stomatalConductance / 0.2).clamp(0.05, 1.5);
+        final double exudationRateKgPerSec =
+            rootCarbonKg *
             exudationFraction *
             stressFactor *
-            1e-6 *
-            plant.lai /
-            layer.thickness;
+            activityFactor *
+            (0.10 / 86400.0);
+        buffer.carbonSource[i] +=
+            weight * exudationRateKgPerSec / layer.thickness;
       }
     }
   }

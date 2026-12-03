@@ -32,12 +32,24 @@ class NitrogenPoolTotals {
     var ammonium = 0.0;
     var nitrate = 0.0;
     var nitrousOxide = 0.0;
+    var totalThickness = 0.0;
     for (final layer in layers) {
+      final w = layer.thickness > 0 ? layer.thickness : 0.0;
+      totalThickness += w;
       organic +=
-          layer.organicNitrogen + layer.maomNitrogen + layer.microbialNitrogen;
-      ammonium += layer.ammoniumContent;
-      nitrate += layer.nitrateContent;
-      nitrousOxide += layer.nitrousOxideContent;
+          (layer.organicNitrogen +
+              layer.maomNitrogen +
+              layer.microbialNitrogen) *
+          w;
+      ammonium += layer.ammoniumContent * w;
+      nitrate += layer.nitrateContent * w;
+      nitrousOxide += layer.nitrousOxideContent * w;
+    }
+    if (totalThickness > 0) {
+      organic /= totalThickness;
+      ammonium /= totalThickness;
+      nitrate /= totalThickness;
+      nitrousOxide /= totalThickness;
     }
     return NitrogenPoolTotals(
       organic: organic,
@@ -100,10 +112,10 @@ class NitrogenCycleOverlay extends ConsumerWidget {
                 left: _horizontalMargin,
                 top: top,
                 width: width,
-                height: height,
                 child: NitrogenCycleExplainer(
                   maxWidth: width,
                   maxHeight: height,
+                  initiallyCollapsed: constraints.maxWidth < 700,
                 ),
               ),
             ],
@@ -119,18 +131,35 @@ class NitrogenCycleOverlay extends ConsumerWidget {
 ///
 /// Each form carries the same colour that its particles use on the canvas, so
 /// the card doubles as the legend for the highlight.
-class NitrogenCycleExplainer extends ConsumerWidget {
+class NitrogenCycleExplainer extends ConsumerStatefulWidget {
   const NitrogenCycleExplainer({
     super.key,
     this.maxWidth = 320,
     this.maxHeight = 560,
+    this.initiallyCollapsed = false,
   });
 
   final double maxWidth;
   final double maxHeight;
+  final bool initiallyCollapsed;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NitrogenCycleExplainer> createState() =>
+      _NitrogenCycleExplainerState();
+}
+
+class _NitrogenCycleExplainerState
+    extends ConsumerState<NitrogenCycleExplainer> {
+  late bool _isCollapsed;
+
+  @override
+  void initState() {
+    super.initState();
+    _isCollapsed = widget.initiallyCollapsed;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final cycle = ref.watch(activeCycleProvider);
     if (cycle != ObservationCycle.nitrogen) {
       return const SizedBox.shrink();
@@ -148,8 +177,8 @@ class NitrogenCycleExplainer extends ConsumerWidget {
       label: l10n.nitrogenCycleTitle,
       child: Container(
         key: const ValueKey('nitrogen-cycle-card'),
-        width: maxWidth,
-        constraints: BoxConstraints(maxHeight: maxHeight),
+        width: widget.maxWidth,
+        constraints: BoxConstraints(maxHeight: widget.maxHeight),
         decoration: BoxDecoration(
           color: theme.colorScheme.surface.withValues(alpha: 0.95),
           borderRadius: BorderRadius.circular(18),
@@ -167,92 +196,95 @@ class NitrogenCycleExplainer extends ConsumerWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(17),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(14, 12, 12, 14),
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildHeader(ref, l10n, theme),
-                const SizedBox(height: 8),
-                _buildHint(l10n, theme),
-                const SizedBox(height: 12),
-                Text(
-                  l10n.nitrogenLivePools,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.1,
-                    color: theme.colorScheme.onSurfaceVariant,
+                if (!_isCollapsed) ...[
+                  const SizedBox(height: 8),
+                  _buildHint(l10n, theme),
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.nitrogenLivePools,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1.1,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                _buildStep(
-                  theme: theme,
-                  form: NitrogenForm.organic,
-                  name: l10n.nitrogenFormOrganic,
-                  description: l10n.nitrogenFormOrganicDesc,
-                  value: pools.organic,
-                  unit: l10n.nitrogenUnitMass,
-                ),
-                _Connector(
-                  theme: theme,
-                  label: l10n.nitrogenProcessMineralization,
-                  description: l10n.nitrogenProcessMineralizationDesc,
-                ),
-                _buildStep(
-                  theme: theme,
-                  form: NitrogenForm.ammonium,
-                  name: l10n.nitrogenFormAmmonium,
-                  description: l10n.nitrogenFormAmmoniumDesc,
-                  value: pools.ammonium,
-                  unit: l10n.nitrogenUnitMass,
-                ),
-                _Connector(
-                  theme: theme,
-                  label: l10n.nitrogenProcessNitrification,
-                  description: l10n.nitrogenProcessNitrificationDesc,
-                ),
-                _buildStep(
-                  theme: theme,
-                  form: NitrogenForm.nitrate,
-                  name: l10n.nitrogenFormNitrate,
-                  description: l10n.nitrogenFormNitrateDesc,
-                  value: pools.nitrate,
-                  unit: l10n.nitrogenUnitMass,
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 18, top: 6, bottom: 2),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      _flowChip(
-                        theme,
-                        Icons.eco_rounded,
-                        l10n.nitrogenProcessUptake,
-                        const Color(0xFF34D399),
-                      ),
-                      _flowChip(
-                        theme,
-                        Icons.water_drop_rounded,
-                        l10n.nitrogenProcessLeaching,
-                        const Color(0xFF22D3EE),
-                      ),
-                    ],
+                  const SizedBox(height: 6),
+                  _buildStep(
+                    theme: theme,
+                    form: NitrogenForm.organic,
+                    name: l10n.nitrogenFormOrganic,
+                    description: l10n.nitrogenFormOrganicDesc,
+                    value: pools.organic,
+                    unit: l10n.nitrogenUnitMass,
                   ),
-                ),
-                _Connector(
-                  theme: theme,
-                  label: l10n.nitrogenProcessDenitrification,
-                  description: l10n.nitrogenProcessDenitrificationDesc,
-                ),
-                _buildStep(
-                  theme: theme,
-                  form: NitrogenForm.nitrousOxide,
-                  name: l10n.nitrogenFormGas,
-                  description: l10n.nitrogenFormGasDesc,
-                  value: pools.nitrousOxide,
-                  unit: l10n.nitrogenUnitGas,
-                ),
-                _buildFixationInput(l10n, theme),
+                  _Connector(
+                    theme: theme,
+                    label: l10n.nitrogenProcessMineralization,
+                    description: l10n.nitrogenProcessMineralizationDesc,
+                  ),
+                  _buildStep(
+                    theme: theme,
+                    form: NitrogenForm.ammonium,
+                    name: l10n.nitrogenFormAmmonium,
+                    description: l10n.nitrogenFormAmmoniumDesc,
+                    value: pools.ammonium,
+                    unit: l10n.nitrogenUnitMass,
+                  ),
+                  _Connector(
+                    theme: theme,
+                    label: l10n.nitrogenProcessNitrification,
+                    description: l10n.nitrogenProcessNitrificationDesc,
+                  ),
+                  _buildStep(
+                    theme: theme,
+                    form: NitrogenForm.nitrate,
+                    name: l10n.nitrogenFormNitrate,
+                    description: l10n.nitrogenFormNitrateDesc,
+                    value: pools.nitrate,
+                    unit: l10n.nitrogenUnitMass,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 18, top: 6, bottom: 2),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _flowChip(
+                          theme,
+                          Icons.eco_rounded,
+                          l10n.nitrogenProcessUptake,
+                          const Color(0xFF34D399),
+                        ),
+                        _flowChip(
+                          theme,
+                          Icons.water_drop_rounded,
+                          l10n.nitrogenProcessLeaching,
+                          const Color(0xFF22D3EE),
+                        ),
+                      ],
+                    ),
+                  ),
+                  _Connector(
+                    theme: theme,
+                    label: l10n.nitrogenProcessDenitrification,
+                    description: l10n.nitrogenProcessDenitrificationDesc,
+                  ),
+                  _buildStep(
+                    theme: theme,
+                    form: NitrogenForm.nitrousOxide,
+                    name: l10n.nitrogenFormGas,
+                    description: l10n.nitrogenFormGasDesc,
+                    value: pools.nitrousOxide,
+                    unit: l10n.nitrogenUnitGas,
+                  ),
+                  _buildFixationInput(l10n, theme),
+                ],
               ],
             ),
           ),
@@ -307,6 +339,20 @@ class NitrogenCycleExplainer extends ConsumerWidget {
             ],
           ),
         ),
+        IconButton(
+          key: const ValueKey('nitrogen-cycle-toggle'),
+          icon: Icon(
+            _isCollapsed
+                ? Icons.expand_more_rounded
+                : Icons.expand_less_rounded,
+            size: 18,
+          ),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+          tooltip: l10n.moreInfo,
+          onPressed: () => setState(() => _isCollapsed = !_isCollapsed),
+        ),
+        const SizedBox(width: 4),
         IconButton(
           icon: const Icon(Icons.close_rounded, size: 18),
           padding: EdgeInsets.zero,

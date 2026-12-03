@@ -7,12 +7,17 @@ class AnalyticsHealthBar extends StatelessWidget {
   final String? customValueLabel;
   final Color? color;
 
+  /// When `false` (e.g. leaching risk), lower values are healthier and the
+  /// low/high endpoint labels and default color ramp are inverted.
+  final bool higherIsBetter;
+
   const AnalyticsHealthBar({
     super.key,
     required this.label,
     required this.value,
     this.customValueLabel,
     this.color,
+    this.higherIsBetter = true,
   });
 
   @override
@@ -20,11 +25,12 @@ class AnalyticsHealthBar extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
 
+    final effectiveScore = higherIsBetter ? value : (1.0 - value);
     final barColor =
         color ??
-        (value > 0.6
+        (effectiveScore > 0.6
             ? const Color(0xFF059669) // Emerald 600
-            : (value > 0.3
+            : (effectiveScore > 0.3
                   ? const Color(0xFFEA580C)
                   : const Color(0xFFDC2626)));
 
@@ -78,7 +84,7 @@ class AnalyticsHealthBar extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    l10n.fragile,
+                    higherIsBetter ? l10n.fragile : l10n.resilient,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelSmall?.copyWith(
@@ -88,7 +94,7 @@ class AnalyticsHealthBar extends StatelessWidget {
                 ),
                 Expanded(
                   child: Text(
-                    l10n.resilient,
+                    higherIsBetter ? l10n.resilient : l10n.fragile,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.end,

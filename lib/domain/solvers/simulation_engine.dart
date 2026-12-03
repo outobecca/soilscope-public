@@ -1,10 +1,10 @@
+import 'dart:math' as math;
 import '../../core/debug_log.dart';
 import '../../core/model_config.dart';
 import '../../core/simulation_constants.dart';
 import '../models/biophysical_state.dart';
 import '../models/soil_layer.dart';
 import '../models/plant.dart';
-import '../models/simulation_plot.dart';
 import 'hydrology_solver.dart';
 import 'chemistry_solver.dart';
 import 'aggregation_solver.dart';
@@ -34,7 +34,10 @@ class SimulationEngine {
         layer.ec,
         layer.oxygenContent,
         layer.co2Content,
-      ].any((v) => v.isNaN || v.isInfinite)) {
+        layer.redoxPotential,
+        layer.nitrateContent,
+        layer.ammoniumContent,
+      ].any((v) => !v.isFinite)) {
         debugLog('[SimulationEngine] Layer validation failed: $layer');
         return false;
       }
@@ -48,7 +51,11 @@ class SimulationEngine {
         plant.turgorPressure,
         plant.nitrogenUptake,
         plant.waterUptake,
-      ].any((v) => v.isNaN || v.isInfinite)) {
+        plant.totalBiomass,
+        plant.rootBiomass,
+        plant.psiLeaf,
+        plant.actualTranspiration,
+      ].any((v) => !v.isFinite)) {
         debugLog('[SimulationEngine] Plant validation failed: $plant');
         return false;
       }
@@ -61,7 +68,7 @@ class SimulationEngine {
         ms.rootColonization,
         ms.totalHyphalLength,
         ms.fungalBiomass,
-      ].any((v) => v.isNaN || v.isInfinite)) {
+      ].any((v) => !v.isFinite)) {
         debugLog('[SimulationEngine] Mycorrhiza state validation failed');
         return false;
       }
@@ -73,51 +80,73 @@ class SimulationEngine {
   static BiophysicalState _sanitizeState(BiophysicalState state) {
     final layers = state.profile.layers.map((l) {
       return l.copyWith(
-        temperature: l.temperature.isNaN || l.temperature.isInfinite
-            ? 293.15
-            : l.temperature,
-        waterContent: l.waterContent.isNaN || l.waterContent.isInfinite
+        temperature: !l.temperature.isFinite ? 293.15 : l.temperature,
+        waterContent: !l.waterContent.isFinite
             ? l.porosity * 0.5
             : l.waterContent,
-        ph: l.ph.isNaN || l.ph.isInfinite ? 7.0 : l.ph,
-        ec: l.ec.isNaN || l.ec.isInfinite ? 0.5 : l.ec,
-        oxygenContent: l.oxygenContent.isNaN || l.oxygenContent.isInfinite
-            ? 5.0
-            : l.oxygenContent,
-        co2Content: l.co2Content.isNaN || l.co2Content.isInfinite
-            ? 0.1
-            : l.co2Content,
+        ph: !l.ph.isFinite ? 7.0 : l.ph,
+        ec: !l.ec.isFinite ? 0.5 : l.ec,
+        oxygenContent: !l.oxygenContent.isFinite ? 5.0 : l.oxygenContent,
+        co2Content: !l.co2Content.isFinite ? 0.1 : l.co2Content,
+        redoxPotential: !l.redoxPotential.isFinite ? 400.0 : l.redoxPotential,
+        nitrateContent: !l.nitrateContent.isFinite ? 0.0 : l.nitrateContent,
+        ammoniumContent: !l.ammoniumContent.isFinite ? 0.0 : l.ammoniumContent,
       );
     }).toList();
 
     final plants = state.plants.map((p) {
       return p.copyWith(
-        height: p.height.isNaN || p.height.isInfinite ? 0.1 : p.height,
-        lai: p.lai.isNaN || p.lai.isInfinite ? 0.1 : p.lai,
-        turgorPressure: p.turgorPressure.isNaN || p.turgorPressure.isInfinite
-            ? 0.8
-            : p.turgorPressure,
-        nitrogenUptake: p.nitrogenUptake.isNaN || p.nitrogenUptake.isInfinite
+        height: !p.height.isFinite ? 0.1 : p.height,
+        lai: !p.lai.isFinite ? 0.1 : p.lai,
+        turgorPressure: !p.turgorPressure.isFinite ? 0.8 : p.turgorPressure,
+        nitrogenUptake: !p.nitrogenUptake.isFinite ? 0.0 : p.nitrogenUptake,
+        waterUptake: !p.waterUptake.isFinite ? 0.0 : p.waterUptake,
+        totalBiomass: !p.totalBiomass.isFinite ? 150.0 : p.totalBiomass,
+        rootBiomass: !p.rootBiomass.isFinite ? 60.0 : p.rootBiomass,
+        psiLeaf: !p.psiLeaf.isFinite ? -0.3 : p.psiLeaf,
+        actualTranspiration: !p.actualTranspiration.isFinite
             ? 0.0
-            : p.nitrogenUptake,
-        waterUptake: p.waterUptake.isNaN || p.waterUptake.isInfinite
-            ? 0.0
-            : p.waterUptake,
+            : p.actualTranspiration,
       );
     }).toList();
 
-    return state.copyWith(
+    var sanitized = state.copyWith(
       profile: state.profile.copyWith(layers: layers),
       plants: plants,
     );
+
+    if (sanitized.mycorrhizaState != null) {
+      final ms = sanitized.mycorrhizaState!;
+      if (!ms.rootColonization.isFinite ||
+          !ms.totalHyphalLength.isFinite ||
+          !ms.fungalBiomass.isFinite) {
+        sanitized = sanitized.copyWith(
+          mycorrhizaState: ms.copyWith(
+            rootColonization: !ms.rootColonization.isFinite
+                ? 0.0
+                : ms.rootColonization,
+            totalHyphalLength: !ms.totalHyphalLength.isFinite
+                ? 0.0
+                : ms.totalHyphalLength,
+            fungalBiomass: !ms.fungalBiomass.isFinite ? 0.0 : ms.fungalBiomass,
+          ),
+        );
+      }
+    }
+
+    return sanitized;
   }
 
   /// Runs a single time step (dt) of the entire biophysical model.
   /// Iterates through all plants in the collection.
+  ///
+  /// [precipitation] is a rate in mm/h; when omitted, [state.precipitation]
+  /// is used. It is applied uniformly across every internal sub-step and
+  /// converted to m/s at the solver boundary.
   static BiophysicalState tick(
     BiophysicalState state,
     double dt, {
-    double precipitation = 0.0,
+    double? precipitation,
   }) {
     if (state.profile.layers.isEmpty) {
       throw ArgumentError('Profile must have at least one layer');
@@ -134,15 +163,19 @@ class SimulationEngine {
       SimulationConstants.maxSubStepsPerTick,
     );
     double stepDt = dt / totalSteps;
+    final double requestedPrecipitation = precipitation ?? state.precipitation;
 
     BiophysicalState currentState = state;
+    double totalNitrateLeachedMgM2 = 0.0;
 
     for (int step = 0; step < totalSteps; step++) {
-      currentState = _integrateStep(
+      final stepResult = _integrateStep(
         currentState,
         stepDt,
-        precipitation: step == 0 ? precipitation : 0.0,
+        precipitation: requestedPrecipitation,
       );
+      currentState = stepResult.state;
+      totalNitrateLeachedMgM2 += stepResult.nitrateLeachedMgM2;
 
       // Validation is a debug invariant: keep it in development, not in the
       // release tick where it walks every layer and plant per sub-step.
@@ -154,30 +187,93 @@ class SimulationEngine {
       }
     }
 
-    final newScore = ScoringSolver.solve(currentState, dt);
+    final newScore = ScoringSolver.solve(
+      currentState,
+      dt,
+      nitrateLeachedGm2: totalNitrateLeachedMgM2 / 1000.0,
+    );
 
     final result = currentState.copyWith(score: newScore);
-    if (kDebugMode && !_validateBiophysicalState(result)) {
+    // Guard release builds as well as debug builds against NaN/Infinity propagation.
+    if (!_validateBiophysicalState(result)) {
       debugLog(
-        '[SimulationEngine] ERROR: Final state invalid, returning previous state',
+        '[SimulationEngine] ERROR: Final state invalid, sanitizing...',
       );
-      return state;
+      return _sanitizeState(result);
     }
 
     return result;
   }
 
-  static BiophysicalState _integrateStep(
+  static ({double airTemperature, double relativeHumidity, double precipitation})
+  _resolveAtmosphere(BiophysicalState state, double requestedPrecipitation) {
+    if (!state.autoWeather) {
+      return (
+        airTemperature: state.airTemperature,
+        relativeHumidity: state.relativeHumidity,
+        precipitation: requestedPrecipitation,
+      );
+    }
+
+    final weather = state.currentScenario?.weatherData;
+    final rawBaseTemp = weather?['temp'];
+    final double baseTemp = rawBaseTemp is num && rawBaseTemp.isFinite
+        ? rawBaseTemp.toDouble()
+        : SimulationConstants.baseAirTemperature;
+    final rawBaseRh = weather?['rh'];
+    final double baseRh = rawBaseRh is num && rawBaseRh.isFinite
+        ? rawBaseRh.toDouble().clamp(0.2, 0.95)
+        : 0.55;
+
+    final double solarTime =
+        (state.timeElapsed + BiophysicalState.initialDaylightOffsetSeconds) %
+        86400.0;
+    final double dayPhase = (solarTime / 86400.0) * 2.0 * math.pi;
+    // Peak at 14:00 solar time (2h after noon), trough at 02:00.
+    final double diurnal = math.sin(dayPhase - (2.0 * math.pi * 8.0 / 24.0));
+    final double airTemperature = (baseTemp + 4.0 * diurnal).clamp(
+      263.15,
+      323.15,
+    );
+    final double relativeHumidity = (baseRh - 0.15 * diurnal).clamp(0.2, 0.95);
+
+    // Deterministic synoptic rain pulse: a 6-hour shower peaking at 8 mm/h
+    // every 72 simulated hours.
+    final double cycleHour = (state.timeElapsed % 259200.0) / 3600.0;
+    final double precipitation = (cycleHour >= 30.0 && cycleHour <= 36.0)
+        ? 8.0 * math.sin(((cycleHour - 30.0) / 6.0) * math.pi)
+        : 0.0;
+
+    return (
+      airTemperature: airTemperature,
+      relativeHumidity: relativeHumidity,
+      precipitation: precipitation,
+    );
+  }
+
+  static ({BiophysicalState state, double nitrateLeachedMgM2}) _integrateStep(
     BiophysicalState state,
     double dt, {
     double precipitation = 0.0,
   }) {
-    // 1. Hydrology (Richards Eq with combined plant transpiration)
+    final atmosphere = _resolveAtmosphere(state, precipitation);
+    final double effectiveAirTemp = atmosphere.airTemperature;
+    final double effectiveRh = atmosphere.relativeHumidity;
+    final double effectivePrecipitation = atmosphere.precipitation;
+    // Convert precipitation rate from canonical mm/h to SI m/s for solvers.
+    final double precipMetersPerSecond =
+        math.max(0.0, effectivePrecipitation) / 3600000.0;
+
+    // 1. Hydrology (Richards Eq with combined plant transpiration & VPD/radiation evap)
     final hydroResult = HydrologySolver.solve(
       state.profile,
       dt,
-      precipitation: precipitation,
+      precipitation: precipMetersPerSecond,
+      airTemperature: effectiveAirTemp,
+      relativeHumidity: effectiveRh,
+      solarRadiation: state.solarRadiation,
       plants: state.plants,
+      hasCoverCrop: state.hasCoverCrop,
     );
     var updatedProfile = hydroResult.profile;
 
@@ -192,11 +288,13 @@ class SimulationEngine {
     updatedProfile = updatedProfile.copyWith(layers: layersWithFlux);
 
     // 2. Energy balance (Stefan-Boltzmann with combined canopy shading)
+    // Pass state.solarRadiation so EnergySolver, PlantSolver, and UI share the
+    // exact same diurnal phase (09:00 at t = 0) and scenario solar scaling.
     updatedProfile = EnergySolver.solve(
       updatedProfile,
       dt,
-      state.timeElapsed,
-      airTemperature: state.airTemperature,
+      state.timeElapsed + BiophysicalState.initialDaylightOffsetSeconds,
+      airTemperature: effectiveAirTemp,
       latentHeat: hydroResult.latentHeat,
       plants: state.plants,
       solarRadiation: state.solarRadiation,
@@ -213,117 +311,81 @@ class SimulationEngine {
     // 4. Chemistry (Redox, pH) - Done before N-cycle and Microbial to establish redox potential
     updatedProfile = ChemistrySolver.solve(updatedProfile, dt);
 
-    // 5. Nutrients (Diffusion, Advection, N-Cycle)
-    updatedProfile = NutrientSolver.solve(
+    // 5. Nutrients (Diffusion, Advection, N-Cycle & bottom-boundary leaching)
+    final nutrientResult = NutrientSolver.solveWithLeaching(
       updatedProfile,
       dt,
       waterFluxes: hydroResult.averageFluxes,
     );
+    updatedProfile = nutrientResult.profile;
 
     // 5.5 Microbial Enzymes
     updatedProfile = MicrobialEnzymesSolver.solve(updatedProfile, dt);
 
-    // 6. Bio-Aggregation (Combined rhizosphere effects)
+    // 6. Bio-Aggregation (Combined rhizosphere effects & biological decompaction)
     updatedProfile = AggregationSolver.solve(
       updatedProfile,
       dt,
       plants: state.plants,
       hasCoverCrop: state.hasCoverCrop,
-      precipitation: precipitation,
+      precipitation: precipMetersPerSecond,
     );
 
-    // 7. Individual Plant Growth (Solve for each plant in the collection)
+    // 6.5 Mycorrhiza Symbiosis (Runs BEFORE PlantSolver so mycorrhizal P/N
+    //     delivery genuinely relieves plant nutrient stress without being
+    //     overwritten on the next step.)
+    final currentMycorrhizaState =
+        state.mycorrhizaState ??
+        MycorrhizaState.initial(updatedProfile.layers.length);
+
+    final double daylightFactor = (state.solarRadiation / 600.0).clamp(
+      0.05,
+      1.2,
+    );
+    // Daily photosynthate estimate in [g C / day] (~8% of dry mass [g] per bright day)
+    final List<double> dailyPhotosynthates = state.plants
+        .map((p) => (p.totalBiomass * 1e-3) * 0.08 * daylightFactor)
+        .toList();
+
+    final mycorrhizaResult = MycorrhizaSolver.solveCommunity(
+      updatedProfile,
+      state.plants,
+      currentMycorrhizaState,
+      dt,
+      dailyPhotosynthates: dailyPhotosynthates,
+      hasCoverCrop: state.hasCoverCrop,
+      previousTimeElapsed: state.timeElapsed,
+      currentTimeElapsed: state.timeElapsed + dt,
+    );
+    updatedProfile = mycorrhizaResult.profile;
+    final updatedMycorrhizaState = mycorrhizaResult.mycorrhizaState;
+
+    // 7. Individual Plant Growth (Receives explicit mycorrhizal P/N uptake rates)
+    final double activeColonization = updatedMycorrhizaState.rootColonization;
     final List<Plant> updatedPlants = [];
-    for (final plant in state.plants) {
+    for (int i = 0; i < mycorrhizaResult.plants.length; i++) {
+      final plant = mycorrhizaResult.plants[i];
       final (nextPlant, nextLayers) = PlantSolver.solve(
         plant,
         updatedProfile,
         dt,
-        airTemperature: state.airTemperature,
+        airTemperature: effectiveAirTemp,
         atmCO2: state.atmCO2,
-        relativeHumidity: state.relativeHumidity,
+        relativeHumidity: effectiveRh,
         solarRadiation: state.solarRadiation,
+        mycorrhizaColonization: activeColonization,
+        mycorrhizalNUptake: mycorrhizaResult.nTransferRates[i],
+        mycorrhizalPUptake: mycorrhizaResult.pTransferRates[i],
       );
       updatedPlants.add(nextPlant);
 
-      // Update profile with rhizosphere hotspots and chemistry changes from THIS plant
-      // In a multi-plant scenario, hotspots will accumulate across all plants.
+      // Update profile with rhizosphere hotspots, pH, and mass-conserving nutrient uptake
       updatedProfile = updatedProfile.copyWith(layers: nextLayers);
     }
 
-    // 7.5 Mycorrhiza Symbiosis (Coupled with all plants and cover crop)
-    // Modular initialization: ensures state exists even if scenario doesn't provide it.
-    var currentMycorrhizaState =
-        state.mycorrhizaState ??
-        MycorrhizaState.initial(updatedProfile.layers.length);
-
-    // a) Actual Plants
-    for (int pIdx = 0; pIdx < updatedPlants.length; pIdx++) {
-      final plant = updatedPlants[pIdx];
-      // Young or small plants have minimal mycorrhizal interaction
-      if (plant.totalBiomass < 5.0) continue;
-
-      final mycorrhizaResult = MycorrhizaSolver.solve(
-        updatedProfile,
-        plant,
-        currentMycorrhizaState,
-        dt,
-        dailyPhotosynthate: plant.totalBiomass * 0.01,
-      );
-
-      updatedProfile = mycorrhizaResult.profile;
-      updatedPlants[pIdx] = mycorrhizaResult.plant;
-      currentMycorrhizaState = mycorrhizaResult.mycorrhizaState;
-    }
-
-    // b) Cover Crop (Virtual participant in the Wood Wide Web)
-    if (state.hasCoverCrop) {
-      // Create a virtual plant proxy for the cover crop
-      final virtualCoverPlant = Plant(
-        id: "cover_crop_proxy",
-        species: "CoverCrop",
-        age: 30.0,
-        height: 0.05,
-        lai: 1.5, // High surface coverage
-        turgorPressure: 0.8,
-        nitrogenUptake: 0.0,
-        waterUptake: 0.0,
-        totalBiomass: 500.0,
-        rootBiomass: 200.0,
-        // Roots are distributed across top layers
-        rootSystem: [
-          const RootNode(x: 0.2, z: 0.05, radius: 0.001, isTip: true),
-          const RootNode(
-            x: SimulationPlot.centerNormalizedX,
-            z: 0.10,
-            radius: 0.001,
-            isTip: true,
-          ),
-          const RootNode(x: 0.8, z: 0.05, radius: 0.001, isTip: true),
-        ],
-      );
-
-      final mycorrhizaResult = MycorrhizaSolver.solve(
-        updatedProfile,
-        virtualCoverPlant,
-        currentMycorrhizaState,
-        dt,
-        dailyPhotosynthate:
-            virtualCoverPlant.totalBiomass *
-            0.005, // Lower C allocation than primary crop
-      );
-
-      updatedProfile = mycorrhizaResult.profile;
-      // We don't save the virtual plant back, but its effects on the profile and state persist
-      currentMycorrhizaState = mycorrhizaResult.mycorrhizaState;
-    }
-
-    final updatedMycorrhizaState = currentMycorrhizaState;
-
-    // 8. Apply Plant-induced Sinks (Coupling all plants to soil layers)
+    // 8. Apply Remaining Plant-induced Sinks (K mass-flow & root carbon exudation)
+    // N, P, Ca, and Mg uptake was already deducted mass-conservatively in PlantNutrientUptakeSolver.
     final coupledLayers = List<SoilLayer>.from(updatedProfile.layers);
-
-    // First, aggregate sinks from all plants into a zero-allocation buffer
     final buffer = NutrientBuffer(coupledLayers.length);
 
     for (final plant in updatedPlants) {
@@ -331,63 +393,105 @@ class SimulationEngine {
         plant,
         updatedProfile,
         buffer,
-        airTemperature: state.airTemperature,
-        relativeHumidity: state.relativeHumidity,
+        airTemperature: effectiveAirTemp,
+        relativeHumidity: effectiveRh,
       );
     }
 
-    // Then, apply aggregated sinks from the buffer. The bounds are model
-    // parameters: a different cap changes how much nutrient can remain in a
-    // layer after uptake.
-    final double nitrateMax = ModelConfig.of('nitrateMax');
-    final double ammoniumMax = ModelConfig.of('ammoniumMax');
     final double potassiumMax = ModelConfig.of('potassiumMax');
-    final double phosphateMax = ModelConfig.of('phosphateMax');
-    final double calciumMax = ModelConfig.of('solutionCalciumMax');
-    final double magnesiumMax = ModelConfig.of('solutionMagnesiumMax');
     final double pomMax = ModelConfig.of('particulateOrganicMatterMax');
+    final double nitrateMax = ModelConfig.of('nitrateMax');
+    final double organicNMax = ModelConfig.of('organicNitrogenMax');
+    final double dtDays = dt / 86400.0;
+    double totalExudedCarbonKg = 0.0;
     for (int i = 0; i < coupledLayers.length; i++) {
       final l = coupledLayers[i];
+      final double exudedKgM3 = buffer.carbonSource[i] * dt;
+      totalExudedCarbonKg += exudedKgM3 * l.thickness;
+
+      // Active cover crop contributes deep root-residue C across horizons and
+      // catches free nitrate into organic biomass (reducing leaching risk).
+      double coverCropCarbonKgM3 = 0.0;
+      double coverCropNitrateCaught = 0.0;
+      if (state.hasCoverCrop && l.temperature > 278.15) {
+        final double depthWeight = i == 0 ? 1.0 : (i == 1 ? 0.65 : 0.4);
+        final double moistureFactor = ((l.waterContent - l.thetaR) /
+                math.max(1e-6, l.porosity - l.thetaR))
+            .clamp(0.1, 1.0);
+        // ~0.04 kg C/m³/day top-horizon root turnover & rhizodeposition
+        coverCropCarbonKgM3 =
+            0.04 * depthWeight * moistureFactor * daylightFactor * dtDays;
+        // Catch-crop nitrate scavenging (~12%/day of excess NO3 > 5 mg/kg)
+        if (l.nitrateContent > 5.0) {
+          coverCropNitrateCaught =
+              (l.nitrateContent - 5.0) *
+              (1.0 - math.exp(-0.12 * depthWeight * moistureFactor * dtDays));
+        }
+      }
+
+      final double newPom =
+          (l.particulateOrganicMatter + exudedKgM3 + coverCropCarbonKgM3).clamp(
+            0.0,
+            pomMax,
+          );
+      final double newNo3 = (l.nitrateContent - coverCropNitrateCaught).clamp(
+        0.0,
+        nitrateMax,
+      );
+      final double newOrgN = (l.organicNitrogen + coverCropNitrateCaught).clamp(
+        0.0,
+        organicNMax,
+      );
       coupledLayers[i] = l.copyWith(
-        nitrateContent: (l.nitrateContent - buffer.nitrate[i] * dt).clamp(
-          0.0,
-          nitrateMax,
-        ),
-        ammoniumContent: (l.ammoniumContent - buffer.ammonium[i] * dt).clamp(
-          0.0,
-          ammoniumMax,
-        ),
         potassiumContent: (l.potassiumContent - buffer.potassium[i] * dt).clamp(
           0.0,
           potassiumMax,
         ),
-        phosphateContent: (l.phosphateContent - buffer.phosphate[i] * dt).clamp(
-          0.0,
-          phosphateMax,
-        ),
-        solutionCalcium: (l.solutionCalcium - buffer.calcium[i] * dt).clamp(
-          0.0,
-          calciumMax,
-        ),
-        solutionMagnesium: (l.solutionMagnesium - buffer.magnesium[i] * dt)
-            .clamp(0.0, magnesiumMax),
-        particulateOrganicMatter:
-            (l.particulateOrganicMatter + buffer.carbonSource[i] * dt).clamp(
-              0.0,
-              pomMax,
-            ),
+        nitrateContent: newNo3,
+        nitrogenContent: newNo3 + l.ammoniumContent,
+        organicNitrogen: newOrgN,
+        particulateOrganicMatter: newPom,
+        labileCarbon: newPom,
+        organicCarbon: newPom + l.mineralAssociatedOrganicMatter,
       );
+    }
+
+    // Deduct exuded carbon from plants to preserve plant-soil carbon balance
+    // (1 kg C ≈ 2.2e6 mg dry matter).
+    if (totalExudedCarbonKg > 0 && updatedPlants.isNotEmpty) {
+      final double totalPlantMass = updatedPlants.fold(
+        0.0,
+        (s, p) => s + p.totalBiomass,
+      );
+      if (totalPlantMass > 0) {
+        final double totalExudedDryMg = totalExudedCarbonKg * 2.2e6;
+        for (int i = 0; i < updatedPlants.length; i++) {
+          final p = updatedPlants[i];
+          final double share = p.totalBiomass / totalPlantMass;
+          final double nextBiomass = (p.totalBiomass - totalExudedDryMg * share)
+              .clamp(10.0, 1e9);
+          updatedPlants[i] = p.copyWith(
+            totalBiomass: nextBiomass,
+            rootBiomass: p.rootBiomass.clamp(5.0, nextBiomass * 0.8),
+          );
+        }
+      }
     }
 
     updatedProfile = updatedProfile.copyWith(layers: coupledLayers);
 
-    return state.copyWith(
-      profile: updatedProfile,
-      plants: updatedPlants,
-      timeElapsed: state.timeElapsed + dt,
-      precipitation: precipitation,
-      soilEvaporation: hydroResult.actualEvaporation,
-      mycorrhizaState: updatedMycorrhizaState,
+    return (
+      state: state.copyWith(
+        profile: updatedProfile,
+        plants: updatedPlants,
+        timeElapsed: state.timeElapsed + dt,
+        airTemperature: effectiveAirTemp,
+        relativeHumidity: effectiveRh,
+        precipitation: effectivePrecipitation,
+        soilEvaporation: hydroResult.actualEvaporation,
+        mycorrhizaState: updatedMycorrhizaState,
+      ),
+      nitrateLeachedMgM2: nutrientResult.nitrateLeachedMgM2,
     );
   }
 }

@@ -5,6 +5,7 @@ import '../models/plant.dart';
 import '../../core/biophysics_utils.dart';
 import '../../core/simulation_constants.dart';
 import '../../core/model_config.dart';
+import 'plant/root_architecture_solver.dart';
 
 /// Calculates dynamic Ksat, Carbon pooling, Fungal dynamics, Cracking and Aggregate Stability.
 /// Accounts for multiple plants in the SPAC continuum.
@@ -29,8 +30,12 @@ class AggregationSolver {
     for (int i = 0; i < updatedLayers.length; i++) {
       final layer = updatedLayers[i];
 
-      // 1. Environmental factors
-      final double fTemp = BiophysicsUtils.q10Factor(layer.temperature);
+      // 1. Environmental factors (explicitly using AggregationSolver q10 & tRef)
+      final double fTemp = BiophysicsUtils.q10Factor(
+        layer.temperature,
+        q10: q10,
+        tRef: tRef,
+      );
       final double airFilledPorosity = (layer.porosity - layer.waterContent)
           .clamp(0.0, 1.0);
       // fWater here uses AFP threshold for aggregate stability / EPS context.
@@ -61,11 +66,16 @@ class AggregationSolver {
       final double fungiDeathBase = SimulationConstants.fungiDeathBase;
 
       // Sum root nodes from all plants for rhizofactor
+      final bool isLastLayer = i == updatedLayers.length - 1;
       double totalRootNodes = 0;
       for (final plant in plants) {
         totalRootNodes += plant.rootSystem
             .where(
-              (n) => n.z >= layer.depth && n.z <= layer.depth + layer.thickness,
+              (n) => RootArchitectureSolver.isNodeInLayer(
+                n.z,
+                layer,
+                isLastLayer: isLastLayer,
+              ),
             )
             .length;
       }
@@ -90,6 +100,7 @@ class AggregationSolver {
           fungiDeathBase *
           fTemp *
           (1.1 - fRedox) *
+          (1.0 + layer.cultivationDisturbance * 4.0) *
           dt;
       final double newFungi =
           (layer.fungalHyphaeDensity + fungiGrowth - fungiDeath).clamp(
@@ -97,31 +108,46 @@ class AggregationSolver {
             ModelConfig.of('fungalHyphaeMax'),
           );
 
-      // 4. Aggregate Stability Logic
+      // 4. Aggregate Stability Logic (biological timescales: days to weeks).
+      // Severe soil compaction (high bulk density) restricts macro-aggregate
+      // formation unless loosened by tillage or deep cover-crop root channels.
+      final double dtDays = dt / 86400.0;
+      final double compactionFactor =
+          (1.0 - ((layer.bulkDensity - 1500.0) / 300.0).clamp(0.0, 0.85));
+      final double coverCropStructBoost = hasCoverCrop ? 0.06 : 0.0;
       final double stabilityBuilding =
-          (newFungi * 0.01 +
-              newEps * 0.005 +
-              (layer.mineralAssociatedOrganicMatter / 1000.0) * 0.01) *
+          (newFungi * 0.06 +
+              (newEps / 20.0).clamp(0.0, 1.0) * 0.025 +
+              (layer.mineralAssociatedOrganicMatter / 100.0) * 0.015 +
+              coverCropStructBoost) *
           activity *
-          dt;
+          (hasCoverCrop ? math.max(0.5, compactionFactor) : compactionFactor) *
+          dtDays;
 
       double slaking = 0.0;
       if (i == 0 && precipitation > 1e-6) {
         // Protect by combined LAI or cover crop
         double protection = totalLai / 8.0;
         if (hasCoverCrop) protection = math.max(protection, 0.8);
+        final double scaledPrecip = (precipitation * 1e5).clamp(0.0, 20.0);
         slaking =
-            5.0e-4 *
-            math.pow(precipitation * 1e5, 1.5) *
-            (1.0 - protection.clamp(0, 1)) *
+            3.0e-6 *
+            math.pow(scaledPrecip, 1.5) *
+            (1.0 - protection.clamp(0.0, 1.0)) *
             dt;
       }
 
+      // Residual post-tillage disturbance mildly slows macro-aggregate recovery
+      // (~2.5%/day at peak disturbance, decaying as biology re-stabilizes soil).
+      final double tillageBreakdown =
+          layer.aggregateStability * layer.cultivationDisturbance * 3.0e-7 * dt;
+
       final double newStability =
-          (layer.aggregateStability + stabilityBuilding - slaking).clamp(
-            0.05,
-            1.0,
-          );
+          (layer.aggregateStability +
+                  stabilityBuilding -
+                  slaking -
+                  tillageBreakdown)
+              .clamp(0.05, 1.0);
 
       // 5. Shrink-Swell (Cracking)
       double targetMacro = 0.0;
@@ -137,41 +163,87 @@ class AggregationSolver {
           (targetMacro - layer.effectiveMacroPorosity) *
               (1.0 - math.exp(-1e-4 * dt));
 
-      // 6. Bio-Aggregation Feedback
-      double crustFactor = 1.0;
+      // 6. Bio-Aggregation Feedback (dt-invariant exponential update)
+      double crustDecay = 1.0;
       if (i == 0 && newStability < 0.3 && precipitation > 0) {
-        crustFactor = 0.1 + 0.9 * (newStability / 0.3);
+        final double severity = (1.0 - newStability / 0.3).clamp(0.0, 1.0);
+        crustDecay = math.exp(-5.0e-4 * severity * dt);
       }
 
       final double fAgg = (newEps * 0.3) + (newFungi * 2.0);
       final double structuralIntegrity = (1.0 + fAgg * 0.05 + newMacro * 10.0)
           .clamp(1.0, 20.0);
       final double ksatChangeRate = SimulationConstants.ksatChangeRate;
-      final double newKsat =
-          layer.kSat *
-          (1.0 + (structuralIntegrity - 1.0) * activity * ksatChangeRate * dt) *
-          crustFactor;
+      final double ksatGrowth = math.exp(
+        (structuralIntegrity - 1.0) * activity * ksatChangeRate * dt,
+      );
+      final double ksatMax = math.max(layer.kSat, 1.0e-3);
+      final double newKsat = (layer.kSat * ksatGrowth * crustDecay).clamp(
+        1.0e-9,
+        ksatMax,
+      );
+
+      // 6.5 Biological Decompaction: deep roots, cover-crop biopores, fungi,
+      // and aggregate formation gradually loosen compacted horizons and restore
+      // porosity (particle density 2650 kg/m³).
+      final double targetBulkDensity = i == 0
+          ? 1300.0
+          : (i == 1 ? 1380.0 : 1450.0);
+      double newBulkDensity = layer.bulkDensity;
+      double newPorosity = layer.porosity;
+      double newWaterContent = layer.waterContent;
+      if (layer.bulkDensity > targetBulkDensity && activity > 0.0) {
+        // Decompacting dense clay requires physical biopore drivers (living
+        // roots, deep cover-crop channels, and hyphal networks).
+        final double bioDecompactionDriver =
+            (totalRootNodes * 0.06).clamp(0.0, 1.0) +
+            (hasCoverCrop ? (i == 0 ? 2.0 : (i == 1 ? 1.6 : 1.4)) : 0.0) +
+            newFungi * 0.5;
+        final double kDecompact = 3.0e-7 * bioDecompactionDriver * activity;
+        newBulkDensity =
+            (layer.bulkDensity -
+                    (layer.bulkDensity - targetBulkDensity) *
+                        (1.0 - math.exp(-kDecompact * dt)))
+                .clamp(1000.0, 2200.0);
+        if (newBulkDensity < layer.bulkDensity) {
+          final double deltaPorosity =
+              (layer.bulkDensity - newBulkDensity) / 2650.0;
+          newPorosity = (layer.porosity + deltaPorosity).clamp(
+            layer.thetaR + 0.05,
+            0.75,
+          );
+          newWaterContent = layer.waterContent.clamp(layer.thetaR, newPorosity);
+        }
+      }
 
       // 7. MAOM Stabilization (Stable Carbon & Nitrogen)
-      // Task 3/6: Consolidation of necro-mass stabilization logic.
       // High clay fraction increases MAOM capacity and protection (Cotrufo et al. 2013).
       final double fClay = (layer.clayFraction * 2.0).clamp(0.1, 1.0);
       final double maomStabRate = SimulationConstants.maomStabRate;
       final double deathRate = SimulationConstants.microbialDeathRate;
 
-      // Calculate fluxes based on current biomass pools
-      final double cDeathFlux = layer.microbialBiomass * deathRate * fTemp * dt;
+      // Convert microbial C death flux [mg C/kg] to [kg C/m³] to match POM/MAOM units.
+      final double cDeathFluxKgM3 =
+          layer.microbialBiomass *
+          deathRate *
+          fTemp *
+          dt *
+          newBulkDensity *
+          1e-6;
       final double nDeathFlux =
           layer.microbialNitrogen * deathRate * fTemp * dt;
 
-      // Stabilization: Fraction of dead biomass captured by mineral surfaces
-      final double cStabilized = (cDeathFlux * maomStabRate * fClay).clamp(
+      // Stabilization: Fraction of dead necromass captured by mineral surfaces.
+      // Dead microbial N was already moved into organicNitrogen by
+      // MicrobialEnzymesSolver, so stabilize from organicNitrogen rather than
+      // deducting microbialNitrogen a second time.
+      final double cStabilized = (cDeathFluxKgM3 * maomStabRate * fClay).clamp(
         0.0,
         layer.particulateOrganicMatter * 0.5,
       );
       final double nStabilized = (nDeathFlux * maomStabRate * fClay).clamp(
         0.0,
-        layer.microbialNitrogen * 0.5,
+        layer.organicNitrogen * 0.5,
       );
 
       final double newMaomC =
@@ -184,17 +256,19 @@ class AggregationSolver {
         ModelConfig.of('maomNitrogenMax'),
       );
 
-      // Stoichiometric sync: subtract stabilized portion from POM/Biomass if not handled elsewhere.
-      // Since MicrobialEnzymesSolver adds ALL death to POM, we subtract the stabilized part from POM.
+      // Subtract stabilized portion from POM / organic N and keep aliases synced.
       final double newPom = (layer.particulateOrganicMatter - cStabilized)
           .clamp(0.0, ModelConfig.of('particulateOrganicMatterMax'));
-      final double newMicN = (layer.microbialNitrogen - nStabilized).clamp(
+      final double newOrgN = (layer.organicNitrogen - nStabilized).clamp(
         0.0,
-        ModelConfig.of('microbialNitrogenMax'),
+        ModelConfig.of('organicNitrogenMax'),
       );
 
       updatedLayers[i] = layer.copyWith(
         kSat: newKsat,
+        bulkDensity: newBulkDensity,
+        porosity: newPorosity,
+        waterContent: newWaterContent,
         epsContent: newEps,
         fungalHyphaeDensity: newFungi,
         aggregateStability: newStability,
@@ -202,10 +276,12 @@ class AggregationSolver {
         // MAOM Updates
         mineralAssociatedOrganicMatter: newMaomC,
         stableCarbon: newMaomC,
+        necromass: newMaomC,
         maomNitrogen: newMaomN,
         particulateOrganicMatter: newPom,
         labileCarbon: newPom,
-        microbialNitrogen: newMicN,
+        organicCarbon: newPom + newMaomC,
+        organicNitrogen: newOrgN,
       );
     }
 

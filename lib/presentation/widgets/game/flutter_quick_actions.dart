@@ -32,6 +32,24 @@ class FlutterQuickActions extends ConsumerWidget {
     'Fe',
   ];
 
+  /// Opens the categorised bottom sheet from outside the toolbar (e.g. from
+  /// scenario tutorial action buttons).
+  static void openQuickActionsSheet(
+    BuildContext context,
+    WidgetRef ref, {
+    bool focusActions = true,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    _showActionMenu(
+      context,
+      ref,
+      l10n,
+      initialCategory: focusActions
+          ? _QuickActionCategory.actions
+          : _QuickActionCategory.all,
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isRunning = ref.watch(simulationProvider.select((s) => s.isRunning));
@@ -109,7 +127,12 @@ class FlutterQuickActions extends ConsumerWidget {
                 : Icons.biotech_outlined,
             label: l10n.microscope,
             isActive: session.isMicroscopeEnabled,
-            onTap: () => _toggleMicroscope(ref, l10n, session),
+            onTap: () => _toggleMicroscope(
+              ref,
+              l10n,
+              session,
+              isCompact: MediaQuery.of(context).size.width < 700,
+            ),
           ),
           _buildActionButton(
             context: context,
@@ -126,13 +149,20 @@ class FlutterQuickActions extends ConsumerWidget {
   void _toggleMicroscope(
     WidgetRef ref,
     AppLocalizations l10n,
-    SimulationSessionState session,
-  ) {
+    SimulationSessionState session, {
+    bool isCompact = false,
+  }) {
     final sessionNotifier = ref.read(simulationSessionProvider.notifier);
     final uiNotifier = ref.read(uIStateProvider.notifier);
     final wasEnabled = session.isMicroscopeEnabled;
     sessionNotifier.toggleMicroscope();
     if (!wasEnabled) {
+      if (isCompact) {
+        // On compact mobile viewports, keep the microscope lens unobstructed;
+        // users can open the educational card on demand from the HUD info button.
+        uiNotifier.clearHoverInfo();
+        return;
+      }
       final targetName = session.selectedInspectorType ?? 'rhizosphere';
       final targetType =
           MicroscopeInfoHelper.parseType(targetName) ?? MagnifierType.rhizosphere;
@@ -192,7 +222,7 @@ class FlutterQuickActions extends ConsumerWidget {
     );
   }
 
-  void _showActionMenu(
+  static void _showActionMenu(
     BuildContext context,
     WidgetRef ref,
     AppLocalizations l10n, {
@@ -551,7 +581,7 @@ class FlutterQuickActions extends ConsumerWidget {
     );
   }
 
-  Widget _buildCategoryChips(
+  static Widget _buildCategoryChips(
     BuildContext context,
     AppLocalizations l10n,
     _QuickActionCategory selected,
@@ -572,7 +602,7 @@ class FlutterQuickActions extends ConsumerWidget {
     );
   }
 
-  String _categoryLabel(
+  static String _categoryLabel(
     _QuickActionCategory category,
     AppLocalizations l10n,
   ) {
@@ -586,7 +616,7 @@ class FlutterQuickActions extends ConsumerWidget {
     };
   }
 
-  Widget _sectionTitle(String title, BuildContext context) {
+  static Widget _sectionTitle(String title, BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 12, bottom: 4),
       child: Text(
@@ -600,7 +630,7 @@ class FlutterQuickActions extends ConsumerWidget {
     );
   }
 
-  Widget _buildActionTile({
+  static Widget _buildActionTile({
     required BuildContext context,
     required IconData icon,
     required String label,
@@ -620,7 +650,7 @@ class FlutterQuickActions extends ConsumerWidget {
     );
   }
 
-  Widget _buildNavigationTile({
+  static Widget _buildNavigationTile({
     required BuildContext context,
     required BuildContext parentContext,
     required IconData icon,
@@ -639,7 +669,7 @@ class FlutterQuickActions extends ConsumerWidget {
     );
   }
 
-  Widget _buildElementButton({
+  static Widget _buildElementButton({
     required BuildContext context,
     required WidgetRef ref,
     required String symbol,
@@ -707,7 +737,7 @@ class FlutterQuickActions extends ConsumerWidget {
     );
   }
 
-  Widget _buildPeriodicTableLauncher(
+  static Widget _buildPeriodicTableLauncher(
     BuildContext context,
     AppLocalizations l10n, {
     required VoidCallback onOpen,
@@ -734,7 +764,7 @@ class FlutterQuickActions extends ConsumerWidget {
     );
   }
 
-  void _showEventLog(BuildContext context, WidgetRef ref, AppLocalizations l10n) {
+  static void _showEventLog(BuildContext context, WidgetRef ref, AppLocalizations l10n) {
     final events = ref.read(eventLogProvider);
     // A ListView cannot provide an intrinsic width to AlertDialog. Give the
     // dialog content a concrete width so opening the log cannot break layout.

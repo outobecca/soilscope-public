@@ -49,7 +49,7 @@ abstract class SoilLayer with _$SoilLayer {
     @Default(0.0) double nitrousOxideContent, // mol/m^3
     @Default(1.0) double thermalConductivity, // W/m*K
     // Biological properties
-    required double microbialBiomass, // (kg/m^3)
+    required double microbialBiomass, // mg C/kg soil
     required double epsContent, // Extracellular Polymeric Substances
     required double fungalHyphaeDensity,
     required double necromass, // Stabilized organic matter (MAOM)
@@ -92,49 +92,51 @@ abstract class SoilLayer with _$SoilLayer {
   }
 
   double get cnRatio {
-    // Total C in kg/m^3
+    // Total C in kg/m^3 converted to mg C/kg to match Nitrogen pools (mg N/kg).
     final double totalC = organicCarbon;
-    
-    // Convert TOC to mg/kg to match Nitrogen pools
     final double tocMgKg = (totalC * 1e6) / bulkDensity;
-    final double totalN = nitrateContent + ammoniumContent + organicNitrogen + maomNitrogen;
-    
-    if (totalN <= 0) return 99.0;
-    
-    // Apply 0.1 scaling factor to adjust for low default organic Nitrogen pool values
-    final double calculatedRatio = (tocMgKg / totalN) * 0.1;
+    final double totalN =
+        nitrateContent +
+        ammoniumContent +
+        organicNitrogen +
+        microbialNitrogen +
+        maomNitrogen;
+
+    if (totalN <= 0) return 50.0;
+
+    final double calculatedRatio = tocMgKg / totalN;
     return calculatedRatio.clamp(5.0, 50.0);
   }
 
   double get calculatedEC {
-    // Electrical Conductivity (EC) approximation (dS/m)
-    // Formula: EC ≈ 0.1 * Σ(C_i * |z_i|) in meq/L
-    // Conversion: meq/L = (mg/kg * bulkDensity) / (EquivalentWeight * waterContent)
-    
+    // Electrical Conductivity (EC) approximation (dS/m).
+    // EC ≈ 0.05 * Σ(|z_i| * C_i) over both anions and cations in meq/L
+    // (equivalent to 0.1 * Σ cations).
+    // Elemental N/P contents are stored as mg N/kg and mg P/kg.
     final theta = waterContent.clamp(0.01, 1.0);
     final rho = bulkDensity;
-    
+
     double totalMeqL = 0;
-    
-    // Anions
-    totalMeqL += (nitrateContent * rho) / (62.0 * theta * 1000.0); // NO3-
-    totalMeqL += (phosphateContent * rho) / (97.0 * theta * 1000.0); // H2PO4-
-    
-    // Cations
-    totalMeqL += (ammoniumContent * rho) / (18.0 * theta * 1000.0); // NH4+
-    totalMeqL += (potassiumContent * rho) / (39.1 * theta * 1000.0); // K+
-    totalMeqL += (solutionCalcium * rho) / (20.05 * theta * 1000.0); // Ca2+
-    totalMeqL += (solutionMagnesium * rho) / (12.15 * theta * 1000.0); // Mg2+
-    
+
+    // Anions (NO3- as N: 14.007 g/eq, H2PO4- as P: 30.974 g/eq)
+    totalMeqL += (nitrateContent * rho) / (14.007 * theta * 1000.0);
+    totalMeqL += (phosphateContent * rho) / (30.974 * theta * 1000.0);
+
+    // Cations (NH4+ as N: 14.007 g/eq, K+: 39.1, Ca2+: 20.04, Mg2+: 12.15)
+    totalMeqL += (ammoniumContent * rho) / (14.007 * theta * 1000.0);
+    totalMeqL += (potassiumContent * rho) / (39.1 * theta * 1000.0);
+    totalMeqL += (solutionCalcium * rho) / (20.04 * theta * 1000.0);
+    totalMeqL += (solutionMagnesium * rho) / (12.15 * theta * 1000.0);
+
     // Add contribution from other trace elements (average eq weight ~35)
     for (final val in traceElements.values) {
-       totalMeqL += (val * rho) / (35.0 * theta * 1000.0);
+      totalMeqL += (val * rho) / (35.0 * theta * 1000.0);
     }
-    
+
     // Base salinity factor related to clay content (intrinsic salts)
     final salinityBase = clayFraction * 1.5;
-    
-    return (totalMeqL * 0.1) + (salinityBase * 0.05);
+
+    return (totalMeqL * 0.05) + (salinityBase * 0.05);
   }
 
   double get organicMatterContent {
@@ -168,6 +170,38 @@ abstract class SoilLayer with _$SoilLayer {
   /// Multiplier applied to root extension/branching in this layer.
   double get rootGrowthFactor =>
       (1.0 - rootPenetrationResistance * 0.65).clamp(0.25, 1.0);
+
+  /// Reconciles redundant carbon and mineral-nitrogen alias fields so
+  /// scenarios, saves, and edits never lose POM/MAOM or carry stale totals.
+  SoilLayer withSyncedPools() {
+    final double pom = particulateOrganicMatter > 0.0
+        ? particulateOrganicMatter
+        : labileCarbon;
+    final double maom = mineralAssociatedOrganicMatter > 0.0
+        ? mineralAssociatedOrganicMatter
+        : stableCarbon;
+    final double clampedPorosity = porosity.clamp(0.15, 0.75);
+    final double clampedThetaR = thetaR.clamp(
+      0.0,
+      (clampedPorosity - 0.01).clamp(0.0, 0.4),
+    );
+    final double clampedWater = waterContent.clamp(
+      clampedThetaR,
+      clampedPorosity,
+    );
+    final updated = copyWith(
+      porosity: clampedPorosity,
+      thetaR: clampedThetaR,
+      waterContent: clampedWater,
+      particulateOrganicMatter: pom,
+      labileCarbon: pom,
+      mineralAssociatedOrganicMatter: maom,
+      stableCarbon: maom,
+      organicCarbon: pom + maom,
+      nitrogenContent: nitrateContent + ammoniumContent,
+    );
+    return updated.copyWith(ec: updated.calculatedEC);
+  }
 }
 
 @Freezed(fromJson: true, toJson: true)

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../../../../domain/models/biophysical_state.dart';
 import '../../../../domain/models/plant.dart';
 import '../../../../domain/models/soil_layer.dart';
+import '../../../../domain/solvers/mycorrhiza_solver.dart';
 
 /// Smooths the visual fields that arrive from the engine at roughly 5 Hz.
 ///
@@ -98,19 +99,68 @@ class VisualStateInterpolator {
         })
         .toList(growable: false);
 
+    final fromMyc = from.mycorrhizaState;
+    final toMyc = to.mycorrhizaState;
+    final interpolatedMyc = (fromMyc != null && toMyc != null)
+        ? _mixMycorrhiza(fromMyc, toMyc, t)
+        : toMyc;
+    final fromSolar = from.solarRadiationOverride;
+    final toSolar = to.solarRadiationOverride;
+    final interpolatedSolar = (fromSolar != null && toSolar != null)
+        ? _mix(fromSolar, toSolar, t)
+        : toSolar;
+
     return to.copyWith(
       profile: to.profile.copyWith(layers: layers),
       plants: plants,
+      timeElapsed: _mix(from.timeElapsed, to.timeElapsed, t),
       precipitation: _mix(from.precipitation, to.precipitation, t),
       soilEvaporation: _mix(from.soilEvaporation, to.soilEvaporation, t),
       airTemperature: _mix(from.airTemperature, to.airTemperature, t),
       relativeHumidity: _mix(from.relativeHumidity, to.relativeHumidity, t),
       atmCO2: _mix(from.atmCO2, to.atmCO2, t),
+      solarRadiationOverride: interpolatedSolar,
+      mycorrhizaState: interpolatedMyc,
+    );
+  }
+
+  MycorrhizaState _mixMycorrhiza(
+    MycorrhizaState from,
+    MycorrhizaState to,
+    double t,
+  ) {
+    final densities = List<double>.generate(to.layerHyphalDensities.length, (i) {
+      final target = to.layerHyphalDensities[i];
+      if (i < from.layerHyphalDensities.length) {
+        return _mix(from.layerHyphalDensities[i], target, t);
+      }
+      return target;
+    }, growable: false);
+    return to.copyWith(
+      rootColonization: _mix(from.rootColonization, to.rootColonization, t),
+      totalHyphalLength: _mix(from.totalHyphalLength, to.totalHyphalLength, t),
+      layerHyphalDensities: densities,
+      carbonTransferredToday: _mix(
+        from.carbonTransferredToday,
+        to.carbonTransferredToday,
+        t,
+      ),
+      pTransferredToday: _mix(from.pTransferredToday, to.pTransferredToday, t),
+      nTransferredToday: _mix(from.nTransferredToday, to.nTransferredToday, t),
+      fungalBiomass: _mix(from.fungalBiomass, to.fungalBiomass, t),
     );
   }
 
   SoilLayer _mixLayer(SoilLayer from, SoilLayer to, double t) {
     return to.copyWith(
+      kSat: _mix(from.kSat, to.kSat, t),
+      porosity: _mix(from.porosity, to.porosity, t),
+      bulkDensity: _mix(from.bulkDensity, to.bulkDensity, t),
+      effectiveMacroPorosity: _mix(
+        from.effectiveMacroPorosity,
+        to.effectiveMacroPorosity,
+        t,
+      ),
       waterContent: _mix(from.waterContent, to.waterContent, t),
       previousWaterContent: _mix(
         from.previousWaterContent,
@@ -124,18 +174,32 @@ class VisualStateInterpolator {
       nitrateContent: _mix(from.nitrateContent, to.nitrateContent, t),
       ammoniumContent: _mix(from.ammoniumContent, to.ammoniumContent, t),
       phosphateContent: _mix(from.phosphateContent, to.phosphateContent, t),
+      sorbedPhosphate: _mix(from.sorbedPhosphate, to.sorbedPhosphate, t),
       potassiumContent: _mix(from.potassiumContent, to.potassiumContent, t),
       exchangeablePotassium: _mix(
         from.exchangeablePotassium,
         to.exchangeablePotassium,
         t,
       ),
+      solutionCalcium: _mix(from.solutionCalcium, to.solutionCalcium, t),
+      solutionMagnesium: _mix(from.solutionMagnesium, to.solutionMagnesium, t),
       organicCarbon: _mix(from.organicCarbon, to.organicCarbon, t),
+      particulateOrganicMatter: _mix(
+        from.particulateOrganicMatter,
+        to.particulateOrganicMatter,
+        t,
+      ),
+      mineralAssociatedOrganicMatter: _mix(
+        from.mineralAssociatedOrganicMatter,
+        to.mineralAssociatedOrganicMatter,
+        t,
+      ),
       labileCarbon: _mix(from.labileCarbon, to.labileCarbon, t),
       stableCarbon: _mix(from.stableCarbon, to.stableCarbon, t),
       microbialBiomass: _mix(from.microbialBiomass, to.microbialBiomass, t),
       oxygenContent: _mix(from.oxygenContent, to.oxygenContent, t),
       co2Content: _mix(from.co2Content, to.co2Content, t),
+      methaneContent: _mix(from.methaneContent, to.methaneContent, t),
       nitrousOxideContent: _mix(
         from.nitrousOxideContent,
         to.nitrousOxideContent,

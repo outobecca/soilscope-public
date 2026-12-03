@@ -50,8 +50,13 @@ class SimulationTickProcessor {
     final scenario = uiState.currentScenario;
     if (scenario != null) {
       for (final event in scenario.cultivationPlan) {
-        if (processedState.timeElapsed >= event.executionTime &&
-            uiState.timeElapsed < event.executionTime) {
+        final bool isDayZeroEvent =
+            event.executionTime == 0.0 &&
+            uiState.timeElapsed == 0.0 &&
+            processedState.timeElapsed > 0.0;
+        if (isDayZeroEvent ||
+            (processedState.timeElapsed >= event.executionTime &&
+                uiState.timeElapsed < event.executionTime)) {
           if (kDebugMode) {
             debugLog(
               '[SimulationTickProcessor] Applying event: '
@@ -131,18 +136,28 @@ BiophysicalState applyCultivationEvent(
     case 'till':
       return SimulationActions.applyTillage(state);
     case 'fertilize':
-      if (event.layerId != null) {
+      if (event.layerId != null && state.profile.layers.isNotEmpty) {
         final symbol = event.extraData ?? 'N';
+        // CultivationEvent fertilize amounts are specified in kg/ha.
+        // Convert kg/ha to mg/kg in the target horizon:
+        // 1 kg/ha = 100 mg/m², divided by horizon dry soil mass (bulkDensity * thickness) [kg/m²].
+        final targetLayer = state.profile.layers.firstWhere(
+          (l) => l.id == event.layerId,
+          orElse: () => state.profile.layers.first,
+        );
+        final rawMass = targetLayer.bulkDensity * targetLayer.thickness;
+        final soilMassKgM2 = rawMass > 1.0 ? rawMass : 1.0;
+        final amountMgKg = (event.amount * 100.0) / soilMassKgM2;
         return SimulationActions.applyNutrients(
           state,
           event.layerId!,
           symbol,
-          event.amount,
+          amountMgKg,
         );
       }
       return state;
     case 'water':
-      return state.copyWith(precipitation: event.amount);
+      return SimulationActions.applyIrrigation(state, amountMm: event.amount);
     default:
       return state;
   }

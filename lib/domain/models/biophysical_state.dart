@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:freezed_annotation/freezed_annotation.dart';
+import '../../core/model_config.dart';
 import 'soil_profile.dart';
 import 'plant.dart';
 import 'sustainability_score.dart';
@@ -18,7 +19,7 @@ abstract class BiophysicalState with _$BiophysicalState {
     required List<Plant> plants,
     required double timeElapsed,
     Scenario? currentScenario,
-    @Default(0.0) double precipitation,
+    @Default(0.0) double precipitation, // mm/h (converted to m/s in solvers)
     @Default(0.0) double soilEvaporation,
     @Default(293.15) double airTemperature,
     @Default(0.5) double relativeHumidity,
@@ -56,12 +57,20 @@ abstract class BiophysicalState with _$BiophysicalState {
   factory BiophysicalState.fromJson(Map<String, dynamic> json) =>
       _$BiophysicalStateFromJson(json);
 
+  /// Solar time offset so t = 0 begins in morning daylight (09:00) while
+  /// preserving natural 24-hour day/night cycling.
+  static const double initialDaylightOffsetSeconds = 32400.0;
+
   double get solarRadiation {
     if (solarRadiationOverride != null) return solarRadiationOverride!;
-    const double solarConstant = 800.0;
-    final double dayTime = timeElapsed % 86400.0;
+    final rawPeak = currentScenario?.weatherData['solar'];
+    final double peakSolar = rawPeak is num && rawPeak.isFinite
+        ? rawPeak.toDouble().clamp(0.0, 1200.0)
+        : ModelConfig.of('solarConstantPeak');
+    final double dayTime =
+        (timeElapsed + initialDaylightOffsetSeconds) % 86400.0;
     final double hourAngle = (dayTime / 86400.0) * 2.0 * math.pi;
-    return math.max(0.0, math.sin(hourAngle - math.pi / 2.0)) * solarConstant;
+    return math.max(0.0, math.sin(hourAngle - math.pi / 2.0)) * peakSolar;
   }
 
   /// Photosynthetically Active Radiation [µmol/m²/s]

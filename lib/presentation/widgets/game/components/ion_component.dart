@@ -329,7 +329,7 @@ class IonComponent extends PositionComponent
           'stats': {
             l.ionLabel: l.ionCalciumName,
             l.concentrationLabel:
-                '${layer.solutionCalcium.toStringAsFixed(0)} mg/L',
+                '${layer.solutionCalcium.toStringAsFixed(0)} mg/kg',
             l.mobility: l.slow,
             l.chargeLabel: l.positiveCharge('+2'),
             l.role: l.cellWallSignal,
@@ -357,7 +357,7 @@ class IonComponent extends PositionComponent
           'stats': {
             l.ionLabel: l.ionMagnesiumName,
             l.concentrationLabel:
-                '${(layer.solutionCalcium * 0.15).toStringAsFixed(0)} mg/L',
+                '${layer.solutionMagnesium.toStringAsFixed(0)} mg/kg',
             l.mobility: l.goodRedistribution,
             l.chargeLabel: l.positiveCharge('+2'),
             l.role: l.chlorophyllCenter,

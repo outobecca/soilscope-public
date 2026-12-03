@@ -62,10 +62,10 @@ class SimulationRuntime {
   bool _disposed = false;
   bool _timedOut = false;
 
-  double _minX = -7400;
-  double _maxX = 8600;
-  double _worldHeight = 1000;
-  double _surfaceY = 450;
+  double _minX = 0;
+  double _maxX = 1200;
+  double _worldHeight = 900;
+  double _surfaceY = 630;
 
   /// Starts both isolates and subscribes to engine ticks.
   ///

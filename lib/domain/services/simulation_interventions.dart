@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import '../actions/simulation_actions.dart';
 import '../../core/model_config.dart';
 import '../models/biophysical_state.dart';
@@ -40,18 +41,25 @@ class SimulationInterventions {
 
   void setPrecipitation(double precipitation) {
     leaveHistoryMode();
-    apply(readState().copyWith(precipitation: precipitation));
+    apply(
+      readState().copyWith(
+        precipitation: precipitation.clamp(0.0, 200.0),
+        autoWeather: false,
+      ),
+    );
   }
 
   void toggleAutoWeather() {
     final current = readState();
+    final nextEnabled = !current.autoWeather;
     leaveHistoryMode();
     apply(
-      SimulationActions.updateWeather(
-        current,
-        current.airTemperature,
-        current.relativeHumidity,
-      ).copyWith(autoWeather: !current.autoWeather),
+      current.copyWith(
+        autoWeather: nextEnabled,
+        solarRadiationOverride: nextEnabled
+            ? null
+            : current.solarRadiationOverride,
+      ),
     );
   }
 
@@ -61,11 +69,10 @@ class SimulationInterventions {
     final current = readState();
     leaveHistoryMode();
     apply(
-      SimulationActions.updateWeather(
-        current,
-        current.airTemperature,
-        current.relativeHumidity,
-      ).copyWith(autoWeather: enabled),
+      current.copyWith(
+        autoWeather: enabled,
+        solarRadiationOverride: enabled ? null : current.solarRadiationOverride,
+      ),
     );
   }
 
@@ -74,7 +81,7 @@ class SimulationInterventions {
     final next = SimulationActions.toggleCoverCrop(readState());
     apply(next);
     log(
-      'Cover crop ${next.hasCoverCrop ? "planted" : "removed"}.',
+      next.hasCoverCrop ? 'event_coverCropPlanted' : 'event_coverCropRemoved',
       next.timeElapsed,
     );
   }
@@ -88,7 +95,7 @@ class SimulationInterventions {
     final next = SimulationActions.toggleCoverCrop(current);
     apply(next);
     log(
-      'Cover crop ${next.hasCoverCrop ? "planted" : "removed"}.',
+      next.hasCoverCrop ? 'event_coverCropPlanted' : 'event_coverCropRemoved',
       next.timeElapsed,
     );
   }
@@ -112,14 +119,14 @@ class SimulationInterventions {
     leaveHistoryMode();
     final next = SimulationActions.triggerHeatWave(readState());
     apply(next);
-    log('Heat wave!', next.timeElapsed);
+    log('event_heatWave', next.timeElapsed);
   }
 
   void triggerFlashFlood() {
     leaveHistoryMode();
     final next = SimulationActions.triggerFlashFlood(readState());
     apply(next);
-    log('Flash flood!', next.timeElapsed);
+    log('event_flashFlood', next.timeElapsed);
   }
 
   void updateWeather(double temperature, double humidity) {
@@ -152,12 +159,21 @@ class SimulationInterventions {
   }) {
     final current = readState();
     leaveHistoryMode();
+    final bool manualWeatherEdited =
+        temperature != null || humidity != null || precipitation != null;
     apply(
       current.copyWith(
-        airTemperature: temperature ?? current.airTemperature,
-        relativeHumidity: humidity ?? current.relativeHumidity,
-        precipitation: precipitation ?? current.precipitation,
-        atmCO2: co2 ?? current.atmCO2,
+        airTemperature: temperature != null
+            ? temperature.clamp(253.15, 333.15)
+            : current.airTemperature,
+        relativeHumidity: humidity != null
+            ? humidity.clamp(0.05, 1.0)
+            : current.relativeHumidity,
+        precipitation: precipitation != null
+            ? precipitation.clamp(0.0, 200.0)
+            : current.precipitation,
+        atmCO2: co2 != null ? co2.clamp(0.005, 0.08) : current.atmCO2,
+        autoWeather: manualWeatherEdited ? false : current.autoWeather,
       ),
     );
   }
@@ -166,7 +182,7 @@ class SimulationInterventions {
     leaveHistoryMode();
     final next = SimulationActions.applyTillage(readState());
     apply(next);
-    log('Soil tilled.', next.timeElapsed);
+    log('event_soilTilled', next.timeElapsed);
     return true;
   }
 
@@ -178,7 +194,7 @@ class SimulationInterventions {
     );
     apply(next);
     log(
-      'Irrigation applied (${amountMm.toStringAsFixed(0)} mm).',
+      'event_irrigationApplied|${amountMm.toStringAsFixed(0)}',
       next.timeElapsed,
     );
   }
@@ -187,14 +203,14 @@ class SimulationInterventions {
     leaveHistoryMode();
     final next = SimulationActions.applyOrganicMatter(readState());
     apply(next);
-    log('Organic matter incorporated.', next.timeElapsed);
+    log('event_organicMatterAdded', next.timeElapsed);
   }
 
   void applyDrainage() {
     leaveHistoryMode();
     final next = SimulationActions.applyDrainage(readState());
     apply(next);
-    log('Soil drained and re-aerated.', next.timeElapsed);
+    log('event_soilDrained', next.timeElapsed);
   }
 
   /// Applies a one-tap fertilizer dose to the selected layer, falling back to
@@ -212,7 +228,7 @@ class SimulationInterventions {
       amount,
     );
     apply(next);
-    log('$symbol applied to $targetLayer.', next.timeElapsed);
+    log('event_nutrientApplied|$symbol|$targetLayer', next.timeElapsed);
   }
 
   /// Resolves the layer a nutrient application should target. A missing,
@@ -251,50 +267,100 @@ class SimulationInterventions {
   /// Convenience wrapper for updating a single soil layer parameter by string
   /// name.
   void updateLayerParameter(String layerId, String param, double value) {
+    if (!value.isFinite) return;
     updateLayer(layerId, (layer) {
       switch (param) {
         case 'kSat':
-          return layer.copyWith(kSat: value);
+          return layer.copyWith(kSat: value.clamp(1e-10, 1e-2));
         case 'waterContent':
+          final minWater = (layer.thetaR + 0.001).clamp(0.0, layer.porosity);
+          final maxWater = (layer.porosity * 0.98).clamp(minWater, 1.0);
           return layer.copyWith(
             previousWaterContent: layer.waterContent,
-            waterContent: value.clamp(
-              layer.thetaR,
-              (layer.porosity * 0.98).clamp(layer.thetaR, 1.0),
-            ),
+            waterContent: value.clamp(minWater, maxWater),
           );
         case 'thetaR':
-          final thetaR = value.clamp(0.0, 0.4);
+          final maxThetaR = math.min(0.4, (layer.porosity - 0.01).clamp(0.0, 0.4));
+          final thetaR = value.clamp(0.0, maxThetaR);
+          final minWater = math.min(layer.porosity, thetaR + 0.001);
           return layer.copyWith(
             thetaR: thetaR,
-            waterContent: layer.waterContent < thetaR
-                ? thetaR
+            waterContent: layer.waterContent < minWater
+                ? minWater
                 : layer.waterContent,
           );
         case 'vgAlpha':
-          return layer.copyWith(vgAlpha: value);
+          return layer.copyWith(vgAlpha: value.clamp(0.1, 25.0));
         case 'vgN':
-          return layer.copyWith(vgN: value);
+          return layer.copyWith(vgN: value.clamp(1.05, 4.0));
         case 'sandFraction':
-          return layer.copyWith(sandFraction: value);
+          return layer.copyWith(sandFraction: value.clamp(0.0, 1.0));
         case 'siltFraction':
-          return layer.copyWith(siltFraction: value);
+          return layer.copyWith(siltFraction: value.clamp(0.0, 1.0));
         case 'clayFraction':
-          return layer.copyWith(clayFraction: value);
+          return layer.copyWith(clayFraction: value.clamp(0.0, 1.0));
         case 'organicCarbon':
-          return layer.copyWith(organicCarbon: value);
+          final targetC = value.clamp(0.0, ModelConfig.of('organicMatterMax'));
+          final currentPom = layer.particulateOrganicMatter > 0.0
+              ? layer.particulateOrganicMatter
+              : layer.labileCarbon;
+          final currentMaom = layer.mineralAssociatedOrganicMatter > 0.0
+              ? layer.mineralAssociatedOrganicMatter
+              : layer.stableCarbon;
+          final currentTotal = currentPom + currentMaom;
+          final double newPom;
+          final double newMaom;
+          if (currentTotal > 1e-6) {
+            final pomShare = (currentPom / currentTotal).clamp(0.05, 0.95);
+            newPom = (targetC * pomShare).clamp(
+              0.0,
+              ModelConfig.of('particulateOrganicMatterMax'),
+            );
+            newMaom = (targetC - newPom).clamp(
+              0.0,
+              ModelConfig.of('organicMatterMax'),
+            );
+          } else {
+            newPom = (targetC * 0.15).clamp(
+              0.0,
+              ModelConfig.of('particulateOrganicMatterMax'),
+            );
+            newMaom = (targetC - newPom).clamp(
+              0.0,
+              ModelConfig.of('organicMatterMax'),
+            );
+          }
+          return layer.copyWith(
+            particulateOrganicMatter: newPom,
+            labileCarbon: newPom,
+            mineralAssociatedOrganicMatter: newMaom,
+            stableCarbon: newMaom,
+            organicCarbon: newPom + newMaom,
+          );
         case 'bulkDensity':
-          return layer.copyWith(bulkDensity: value);
+          return layer.copyWith(bulkDensity: value.clamp(600.0, 2200.0));
         case 'porosity':
-          return layer.copyWith(porosity: value);
+          final minPorosity = math.max(0.15, layer.thetaR + 0.02);
+          final nextPorosity = value.clamp(minPorosity, 0.75);
+          final minWater = math.min(nextPorosity, layer.thetaR + 0.001);
+          return layer.copyWith(
+            porosity: nextPorosity,
+            waterContent: layer.waterContent.clamp(minWater, nextPorosity),
+          );
         case 'ammoniumContent':
-          return layer.copyWith(
-            ammoniumContent: value.clamp(0.0, ModelConfig.of('ammoniumMax')),
+          final newNh4 = value.clamp(0.0, ModelConfig.of('ammoniumMax'));
+          final next = layer.copyWith(
+            ammoniumContent: newNh4,
+            nitrogenContent: layer.nitrateContent + newNh4,
           );
+          return next.copyWith(ec: next.calculatedEC);
         case 'nitrateContent':
-          return layer.copyWith(
-            nitrateContent: value.clamp(0.0, ModelConfig.of('nitrateMax')),
+          final newNo3 = value.clamp(0.0, ModelConfig.of('nitrateMax'));
+          final next = layer.copyWith(
+            nitrateContent: newNo3,
+            nitrogenContent: newNo3 + layer.ammoniumContent,
           );
+          return next.copyWith(ec: next.calculatedEC);
         case 'organicNitrogen':
           return layer.copyWith(
             organicNitrogen: value.clamp(
@@ -305,9 +371,15 @@ class SimulationInterventions {
         case 'redoxPotential':
           return layer.copyWith(redoxPotential: value.clamp(-500.0, 800.0));
         case 'phosphateContent':
-          return layer.copyWith(phosphateContent: value);
+          final next = layer.copyWith(
+            phosphateContent: value.clamp(0.0, ModelConfig.of('phosphateMax')),
+          );
+          return next.copyWith(ec: next.calculatedEC);
         case 'potassiumContent':
-          return layer.copyWith(potassiumContent: value);
+          final next = layer.copyWith(
+            potassiumContent: value.clamp(0.0, ModelConfig.of('potassiumMax')),
+          );
+          return next.copyWith(ec: next.calculatedEC);
         default:
           return layer;
       }

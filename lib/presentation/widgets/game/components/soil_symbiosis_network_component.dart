@@ -93,6 +93,18 @@ class SoilSymbiosisNetworkComponent extends PositionComponent
     final state = game.simulationState;
     if (state == null) return;
 
+    final myco = state.mycorrhizaState;
+    final colonization = myco?.rootColonization ?? 0.35;
+    final avgHyphae = state.profile.layers.isEmpty
+        ? 0.35
+        : state.profile.layers.fold<double>(
+                0.0,
+                (sum, l) => sum + l.fungalHyphaeDensity,
+              ) /
+              state.profile.layers.length;
+    final symbiosisFactor = ((colonization + avgHyphae) * 0.5).clamp(0.0, 1.0);
+    if (!flowMode && symbiosisFactor < 0.02) return;
+
     final time = game.currentTime();
 
     // 1. Organic Graph Maintenance (Single Source)
@@ -104,12 +116,12 @@ class SoilSymbiosisNetworkComponent extends PositionComponent
       _lastGraphUpdate = time;
     }
 
-    final currentOpacity = baseOpacity;
+    final currentOpacity = baseOpacity * (0.2 + 0.8 * symbiosisFactor);
     // Provider reads are frame-constant. Reading them once avoids hundreds of
     // container lookups inside the edge and pulse loops.
     final layoutMode = game.ref.read(visualLayoutModeStateProvider);
     final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
-    final turgor = plant.turgorPressure;
+    final turgor = (plant.turgorPressure / 0.8).clamp(0.0, 1.0);
 
     // 2. High-Fidelity Rendering
     final batchBundles = zoom < 1.5;
@@ -125,6 +137,7 @@ class SoilSymbiosisNetworkComponent extends PositionComponent
         flowMode: flowMode,
         isSchematic: layoutMode == VisualLayoutMode.schematic,
         turgor: turgor,
+        symbiosisFactor: symbiosisFactor,
         batchBundles: batchBundles,
         lowZoomBundles: lowZoomBundles,
       );
@@ -346,6 +359,7 @@ class SoilSymbiosisNetworkComponent extends PositionComponent
     required bool flowMode,
     required bool isSchematic,
     required double turgor,
+    required double symbiosisFactor,
     required bool batchBundles,
     required Path lowZoomBundles,
   }) {
@@ -353,7 +367,7 @@ class SoilSymbiosisNetworkComponent extends PositionComponent
     final end = edge.b.pos;
 
     // Metabolic activity determines thickness and pulse
-    final activity = _calculateMetabolism(edge);
+    final activity = _calculateMetabolism(edge) * (0.4 + 0.8 * symbiosisFactor);
     if (activity < 0.1) return;
 
     final seed = edge.seed;
@@ -573,11 +587,16 @@ class SoilSymbiosisNetworkComponent extends PositionComponent
     for (int i = 0; i < count; i++) {
       final t = (time * speed + (i / count)) % 1.0;
 
-      // Routing Logic:
-      // 1. Nutrients (P, N) -> Flow TOWARDS Root Tip
-      // 2. Carbon (C) -> Flow AWAY from Root Tip (to Fungi/Microbes)
-      final bool isTargetingRoot = edge.b.type == 'root_tip';
-      final progress = isTargetingRoot ? t : (1.0 - t);
+      // Routing Logic (edges expand from root-proximal edge.a toward soil edge.b):
+      // 1. Carbon (C) -> flows AWAY from root (a -> b)
+      // 2. Nutrients (P, N, H2O) -> flow TOWARDS root (b -> a)
+      // 3. Default overview -> alternating bidirectional C (amber) <-> P (orange/purple)
+      final bool isCarbonPulse =
+          activeCycle == ObservationCycle.carbon ||
+          (activeCycle == ObservationCycle.none && ((edge.seed + i) % 2 == 0));
+      final bool bIsRoot = edge.b.type == 'root_tip';
+      final bool flowsFromAToB = isCarbonPulse ? !bIsRoot : bIsRoot;
+      final progress = flowsFromAToB ? t : (1.0 - t);
 
       final tangent = m.getTangentForOffset(m.length * progress);
       if (tangent != null) {
@@ -589,7 +608,7 @@ class SoilSymbiosisNetworkComponent extends PositionComponent
           case ObservationCycle.water: pColor = CPKStandards.colorO; break;
           case ObservationCycle.phosphorus: pColor = CPKStandards.colorP; break;
           default:
-            pColor = isTargetingRoot ? CPKStandards.colorP : Colors.amberAccent;
+            pColor = isCarbonPulse ? Colors.amberAccent : CPKStandards.colorP;
         }
         
         // BOOST: Glow and size if flowMode is active
@@ -659,6 +678,16 @@ class SoilSymbiosisNetworkComponent extends PositionComponent
       game.soilSurfaceY + 200.0,
     );
 
+    final state = game.simulationState;
+    final colonization = state?.mycorrhizaState?.rootColonization ?? 0.0;
+    final avgHyphae = (state == null || state.profile.layers.isEmpty)
+        ? 0.0
+        : state.profile.layers.fold<double>(
+                0.0,
+                (s, l) => s + l.fungalHyphaeDensity,
+              ) /
+              state.profile.layers.length;
+
     game.ref
         .read(uIStateProvider.notifier)
         .setHoverInfo(
@@ -667,8 +696,8 @@ class SoilSymbiosisNetworkComponent extends PositionComponent
             description:
                 "The 'Wood Wide Web' connecting roots, mycorrhizal fungi, and nutrient hotspots. This unified architecture orchestrates the bidirectional exchange of Carbon for Phosphorus and Nitrogen.",
             stats: {
-              "Integrity": "Consolidated",
-              "Flux": "Active",
+              "Colonization": "${(colonization * 100).toStringAsFixed(0)}%",
+              "Hyphae": "${(avgHyphae * 100).toStringAsFixed(0)}%",
               "Nodes": "${_edges.length * 2}",
             },
             isPinned: pinned,

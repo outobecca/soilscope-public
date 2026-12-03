@@ -44,15 +44,22 @@ class PhotosynthesisIndicatorComponent extends Component
 
     const double solarConstant = 800.0;
     final double radiation = state.solarRadiation;
-    if (radiation < 100) return;
+    if (radiation < 40) return;
 
-    final intensity = (radiation / solarConstant).clamp(0.0, 1.0);
+    final baseIntensity = (radiation / solarConstant).clamp(0.0, 1.0);
 
     // SUN position is synchronized with SunIndicatorComponent placement in world space
     final soilRight = game.soilLeftX + SoilScopeGame.soilColumnWidth;
     final sunWorldPos = Offset(soilRight - 80, 80);
 
     for (final plant in state.plants) {
+      final parIntensity = plant.absorbedPAR > 0.0
+          ? (plant.absorbedPAR / 1200.0).clamp(0.0, 1.0)
+          : baseIntensity;
+      final stomatalFactor = (plant.stomatalConductance / 0.25).clamp(0.1, 1.0);
+      final intensity = (parIntensity * stomatalFactor).clamp(0.0, 1.0);
+      if (intensity < 0.05) continue;
+
       final pg = _getPlantGeometry(plant);
       _drawLightRays(
         canvas,
@@ -177,7 +184,7 @@ class PhotosynthesisIndicatorComponent extends Component
   @override
   bool containsLocalPoint(Vector2 point) {
     final state = game.displayedState;
-    if (state.solarRadiation < 100) return false;
+    if (state.solarRadiation < 40) return false;
     for (final plant in state.plants) {
       final pg = _getPlantGeometry(plant);
       if ((point.y - (pg.surfaceY - pg.plantHeight / 2)).abs() <
@@ -224,6 +231,7 @@ class PhotosynthesisIndicatorComponent extends Component
       );
       anchorScreen = game.worldToScreen(anchorWorld).toOffset();
     }
+    final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
     game.ref
         .read(uIStateProvider.notifier)
         .setHoverInfo(
@@ -231,8 +239,9 @@ class PhotosynthesisIndicatorComponent extends Component
             title: l.photosynthesis.toUpperCase(),
             description: l.photosynthesisDesc,
             stats: {
+              l.absorbedPar: '${plant.absorbedPAR.toStringAsFixed(0)} µmol/m²s',
+              'gs': '${plant.stomatalConductance.toStringAsFixed(2)} mol/m²s',
               l.processLabel: l.c3Pathway,
-              l.efficiencyLabel: l.rubiscoLimited,
               l.productLabel: l.sugarCompound,
             },
             isPinned: pinned,
@@ -254,12 +263,10 @@ class PhotosynthesisIndicatorComponent extends Component
     plantPos.x += game.soilLeftX; // Shift by soil column offset
     final plantCenterX = plantPos.x;
 
-    final atmosphereHeight = surfaceY;
-    final maxPlantHeight = atmosphereHeight * 0.8;
+    final plantHeight = SceneCoordinateMapper.plantVisualHeight(plant);
     final hFactor = (plant.height / 1.5).clamp(0.25, 1.0);
-    final plantHeight = hFactor * maxPlantHeight;
 
-    final healthFactor = plant.turgorPressure.clamp(0.0, 1.0);
+    final healthFactor = (plant.turgorPressure / 0.8).clamp(0.0, 1.0);
     final double wiltSway = (1.0 - healthFactor) * 15 * math.pi / 180;
     final double windSway = math.sin(game.currentTime() * 1.5) * 0.03;
 

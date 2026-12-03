@@ -38,12 +38,23 @@ class MicroscopeHudController extends ConsumerWidget {
 
     final screenWidth = MediaQuery.of(context).size.width;
     final isCompact = screenWidth < 700;
+    final isInfoOpen = ref.watch(
+      uIStateProvider.select((info) => info?.isPinned ?? false),
+    );
+    final simState = ref.watch(displayedSimulationStateProvider);
+    final telemetry = simState.profile.layers.isNotEmpty
+        ? MicroscopeInfoHelper.getLiveTelemetry(
+            type: currentType,
+            l: l10n,
+            state: simState,
+          )
+        : const <({String label, String value})>[];
 
     return Material(
       color: Colors.transparent,
       child: Container(
         constraints: BoxConstraints(
-          maxWidth: isCompact ? screenWidth - 32 : 680,
+          maxWidth: isCompact ? screenWidth - 24 : 680,
         ),
         decoration: BoxDecoration(
           color: const Color(0xFF090D16).withValues(alpha: 0.92),
@@ -70,7 +81,10 @@ class MicroscopeHudController extends ConsumerWidget {
           child: BlurSurface(
             sigma: 12,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompact ? 10 : 14,
+                vertical: isCompact ? 8 : 10,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -95,20 +109,22 @@ class MicroscopeHudController extends ConsumerWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Flexible(
-                              child: Text(
-                                l10n.nanovisionTitle.toUpperCase(),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 1.2,
-                                  fontFamily: 'monospace',
+                            if (!isCompact) ...[
+                              Flexible(
+                                child: Text(
+                                  l10n.nanovisionTitle.toUpperCase(),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1.2,
+                                    fontFamily: 'monospace',
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                overflow: TextOverflow.ellipsis,
                               ),
-                            ),
-                            const SizedBox(width: 8),
+                              const SizedBox(width: 8),
+                            ],
                             // Magnification & Active Target Badge. Flexible so a
                             // long target name ellipsizes instead of overflowing
                             // the narrow HUD.
@@ -142,15 +158,27 @@ class MicroscopeHudController extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      // Info / Educational Help Button
+                      // Info / Educational Help Button (toggles card on/off)
                       IconButton(
                         visualDensity: VisualDensity.compact,
                         iconSize: 18,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                        icon: const Icon(Icons.info_outline_rounded, color: Colors.white70),
+                        icon: Icon(
+                          isInfoOpen
+                              ? Icons.info_rounded
+                              : Icons.info_outline_rounded,
+                          color: isInfoOpen
+                              ? const Color(0xFF22D3EE)
+                              : Colors.white70,
+                        ),
                         tooltip: l10n.moreInfo,
                         onPressed: () {
+                          final currentInfo = ref.read(uIStateProvider);
+                          if (currentInfo != null && currentInfo.isPinned) {
+                            ref.read(uIStateProvider.notifier).clearHoverInfo();
+                            return;
+                          }
                           final state = ref.read(displayedSimulationStateProvider);
                           ref.read(uIStateProvider.notifier).setHoverInfo(
                             MicroscopeInfoHelper.createHoverInfo(
@@ -196,6 +224,13 @@ class MicroscopeHudController extends ConsumerWidget {
                           child: InkWell(
                             onTap: () {
                               ref.read(simulationSessionProvider.notifier).selectInspector(target.name);
+                              if (isCompact) {
+                                // On narrow mobile viewports, keep the microscope
+                                // cross-section unobstructed; users can open the
+                                // educational card on demand via the info button.
+                                ref.read(uIStateProvider.notifier).clearHoverInfo();
+                                return;
+                              }
                               final state = ref.read(displayedSimulationStateProvider);
                               ref.read(uIStateProvider.notifier).setHoverInfo(
                                 MicroscopeInfoHelper.createHoverInfo(
@@ -274,6 +309,38 @@ class MicroscopeHudController extends ConsumerWidget {
                       }).toList(),
                     ),
                   ),
+                  if (telemetry.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      key: const ValueKey('microscope-live-telemetry'),
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: telemetry.map((item) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF06B6D4).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: const Color(0xFF22D3EE).withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Text(
+                            '${item.label}: ${item.value}',
+                            style: const TextStyle(
+                              color: Color(0xFFE0F2FE),
+                              fontSize: 11,
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
                 ],
               ),
             ),

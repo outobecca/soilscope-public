@@ -92,13 +92,12 @@ class SoilScopeGame extends FlameGame
   /// The soil column fills the remaining space below the atmosphere.
   double get soilColumnHeight => logicalSize.y - soilSurfaceY;
 
-  /// Sum of thicknesses of the currently rendered active layers.
+  /// Sum of thicknesses of all active profile horizons [m].
   double get activeProfileThickness {
     final state = simulationState;
     if (state == null || state.profile.layers.isEmpty) return 1.0;
-    // We take top 3 layers for the visual column
-    final activeLayers = state.profile.layers.take(3);
-    return activeLayers.fold(0.0, (sum, l) => sum + l.thickness);
+    final total = state.profile.layers.fold(0.0, (sum, l) => sum + l.thickness);
+    return total > 0 ? total : 1.0;
   }
 
   late final Component technicalHotspotLayer;
@@ -273,6 +272,18 @@ class SoilScopeGame extends FlameGame
       } catch (e2) {
         debugLog('L10n fallback failed: $e2');
       }
+    }
+
+    // Synchronize the particle physics isolate domain with the canvas geometry.
+    try {
+      ref.read(simulationProvider.notifier).configureParticleDomain(
+            soilLeftX,
+            soilLeftX + simulationWidth,
+            logicalSize.y,
+            soilSurfaceY,
+          );
+    } catch (_) {
+      // Isolated test harnesses without a full Simulation provider ignore this.
     }
 
     // Initial camera: centre the simulated plot, not the decorative margins.
@@ -800,12 +811,7 @@ class SoilScopeGame extends FlameGame
     final animLayer = world.children
         .query<SimulationAnimationLayerComponent>()
         .firstOrNull;
-    if (animLayer != null) {
-      final plants = animLayer.children.query<AnimatedPlantComponent>();
-      for (final plant in plants) {
-        plant.triggerGrowth();
-      }
-    }
+    animLayer?.triggerPlantGrowth();
   }
 
   @override

@@ -8,7 +8,17 @@ import '../../../core/model_config.dart';
 
 /// Logic for plant root system growth, branching and spatial distribution.
 class RootArchitectureSolver {
-  static final math.Random _rand = math.Random.secure();
+  /// Assigns each depth [z] to a unique soil horizon, using half-open intervals
+  /// `[depth, depth + thickness)` for upper horizons and a closed lower bound
+  /// only for the deepest horizon so nodes on a boundary are never counted twice.
+  static bool isNodeInLayer(
+    double z,
+    SoilLayer layer, {
+    required bool isLastLayer,
+  }) {
+    final double bottom = layer.depth + layer.thickness;
+    return z >= layer.depth && (isLastLayer ? z <= bottom : z < bottom);
+  }
 
   /// Calculates weights for each soil layer based on root density and water availability.
   static (List<double>, double) calculateLayerWeights(
@@ -20,18 +30,14 @@ class RootArchitectureSolver {
 
     for (int i = 0; i < profile.layers.length; i++) {
       final layer = profile.layers[i];
+      final bool isLast = i == profile.layers.length - 1;
       int nodesInLayer = plant.rootSystem
-          .where(
-            (node) =>
-                node.z >= layer.depth &&
-                node.z <= layer.depth + layer.thickness,
-          )
+          .where((node) => isNodeInLayer(node.z, layer, isLastLayer: isLast))
           .length;
 
-      final waterAvailability =
-          ((layer.waterContent - layer.thetaR) /
-                  (layer.porosity - layer.thetaR))
-              .clamp(0.0, 1.0);
+      final double waterSpan = math.max(1e-6, layer.porosity - layer.thetaR);
+      final waterAvailability = ((layer.waterContent - layer.thetaR) / waterSpan)
+          .clamp(0.0, 1.0);
 
       weights[i] = nodesInLayer * waterAvailability;
       totalWeight += weights[i];
@@ -64,10 +70,28 @@ class RootArchitectureSolver {
       );
     }
 
-    // Stochastic branching and extension
+    // Deterministic seeded RNG at 1-second resolution so replays are
+    // reproducible while live 2s ticks do not repeat identical seeds.
+    final int seed =
+        plant.id.hashCode ^
+        (plant.rootSystem.length * 31) ^
+        (plant.age * 86400.0).round();
+    final rand = math.Random(seed);
+
+    final double profileMaxDepth = profile.layers.isEmpty
+        ? 0.985
+        : math.max(
+            0.05,
+            profile.layers.last.depth + profile.layers.last.thickness - 0.015,
+          );
+
+    // dt-scaled stochastic branching and extension modulated by growth vigor
+    final double vigorScale = (actualGrowthRate / 1.0e-7).clamp(0.25, 1.5);
+    final double stepTriggerProb =
+        1.0 - math.exp(-0.18 * vigorScale * (dt / 1800.0));
     if (newRoots.length < SimulationConstants.maxRootsPerPlant &&
         actualGrowthRate > 1e-9 &&
-        _rand.nextDouble() < 0.18) {
+        rand.nextDouble() < stepTriggerProb) {
       final List<int> tipIndices = [];
       for (int i = 0; i < newRoots.length; i++) {
         if (newRoots[i].isTip) tipIndices.add(i);
@@ -86,11 +110,19 @@ class RootArchitectureSolver {
           }
         }
 
-        // 1. HIERARCHICAL PROFILE: Calculate factors based on depth (z: 0.0 to 1.0)
-        final depthFactor = tip.z.clamp(0.0, 1.0);
-        final layerIdx = profile.layers.indexWhere(
-          (l) => tip.z >= l.depth && tip.z <= l.depth + l.thickness,
-        );
+        // 1. HIERARCHICAL PROFILE: Calculate factors based on depth
+        final depthFactor = (tip.z / profileMaxDepth).clamp(0.0, 1.0);
+        int layerIdx = -1;
+        for (int li = 0; li < profile.layers.length; li++) {
+          if (isNodeInLayer(
+            tip.z,
+            profile.layers[li],
+            isLastLayer: li == profile.layers.length - 1,
+          )) {
+            layerIdx = li;
+            break;
+          }
+        }
         final penetrationFactor = layerIdx == -1
             ? 1.0
             : profile.layers[layerIdx].rootGrowthFactor;
@@ -108,8 +140,8 @@ class RootArchitectureSolver {
             (isPrimary ? 0.95 : (0.85 * math.exp(-depthFactor * 1.8))) *
             penetrationFactor;
         final shouldBranch =
-            _rand.nextDouble() < baseBranchProb * penetrationFactor;
-        final shouldExtend = _rand.nextDouble() < extensionProb;
+            rand.nextDouble() < baseBranchProb * penetrationFactor;
+        final shouldExtend = rand.nextDouble() < extensionProb;
 
         if (shouldExtend || shouldBranch) {
           // 2. FORCES: Base Vector + Steering
@@ -137,8 +169,16 @@ class RootArchitectureSolver {
             }
           }
 
-          double steeringForceX = 0.0;
-          double steeringForceZ = 0.0;
+          // Default to the base geotropic vector when a tip lies outside layer bounds.
+          double steeringForceX = baseDX;
+          double steeringForceZ = math.max(0.1, baseDZ);
+          final double defaultLen = math.sqrt(
+            steeringForceX * steeringForceX + steeringForceZ * steeringForceZ,
+          );
+          if (defaultLen > 0) {
+            steeringForceX /= defaultLen;
+            steeringForceZ /= defaultLen;
+          }
 
           if (layerIdx != -1) {
             final currentLayer = profile.layers[layerIdx];
@@ -233,7 +273,7 @@ class RootArchitectureSolver {
 
           if (spaceOccupied) {
             dx +=
-                (_rand.nextDouble() - 0.5) *
+                (rand.nextDouble() - 0.5) *
                 SimulationPlot.distanceToNormalized(0.015);
             dz += SimulationPlot.distanceToNormalized(0.004);
           }
@@ -243,7 +283,7 @@ class RootArchitectureSolver {
               SimulationPlot.minNormalizedX,
               SimulationPlot.maxNormalizedX,
             ),
-            z: (tip.z + dz).clamp(0.0, 0.985),
+            z: (tip.z + dz).clamp(0.0, profileMaxDepth),
             radius: tip.radius * (isPrimary ? 0.997 : 0.982),
             isTip: true,
             parentIndex: tipIdx,
@@ -263,8 +303,8 @@ class RootArchitectureSolver {
             );
 
             // CONSTRAINT: Strict branching angle 30-60 degrees downward
-            final angle = (30 + _rand.nextDouble() * 30) * (math.pi / 180);
-            final branchDirection = _rand.nextBool() ? 1.0 : -1.0;
+            final angle = (30 + rand.nextDouble() * 30) * (math.pi / 180);
+            final branchDirection = rand.nextBool() ? 1.0 : -1.0;
 
             double bdx = math.sin(angle) * branchDirection * branchStep;
             double bdz = math.cos(angle) * branchStep;
@@ -275,7 +315,7 @@ class RootArchitectureSolver {
                   SimulationPlot.minNormalizedX,
                   SimulationPlot.maxNormalizedX,
                 ),
-                z: (tip.z + bdz).clamp(0.0, 0.985),
+                z: (tip.z + bdz).clamp(0.0, profileMaxDepth),
                 radius: tip.radius * 0.65, // Lateral is always thinner
                 isTip: true,
                 parentIndex: tipIdx,

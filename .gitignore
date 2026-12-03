@@ -43,7 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
-.aider*
 
 # Gradle & Android build outputs
 .gradle/
@@ -52,9 +51,40 @@ android/.kotlin/
 android/build/
 android/app/build/
 
-# Local indexing cache
-.mfckt-index.db
+# Test failure artifacts
+test/**/failures/
 
-# Local indexing cache
+# Python caches, virtualenvs & local ad-hoc test/scratch scripts
+# (CI & l10n tooling scripts under tool/ remain tracked)
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+/*.py
+test_*.py
+*_test.py
+scratch*.py
+tmp_*.py
+
+# Local video project & media recordings
+video/
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.mp3
+*.wav
+
+# Local AI/agent tooling, indexing caches & verification scratch
+.aider*
+.freebuff/
+.cloud-attachments/
+.mfckt-index.db
 .mfckt-index.json
-/.tmp-verify
+/.tmp-verify/
+*.tmp
+*.bak
+Thumbs.db

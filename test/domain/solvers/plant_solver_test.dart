@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soilscope/domain/models/soil_layer.dart';
 import 'package:soilscope/domain/models/soil_profile.dart';
 import 'package:soilscope/domain/models/plant.dart';
+import 'package:soilscope/domain/solvers/mycorrhiza_solver.dart';
 import 'package:soilscope/domain/solvers/plant_solver.dart';
 import 'package:soilscope/domain/solvers/nutrient_buffer.dart';
 
@@ -78,8 +79,103 @@ void main() {
     });
 
     test('Growth increments totalBiomass', () {
-      final (updated, _) = PlantSolver.solve(plant, profile, 86400.0); // 24h
+      final (updated, _) = PlantSolver.solve(
+        plant,
+        profile,
+        86400.0,
+        solarRadiation: 500.0,
+      ); // 24h daylight
       expect(updated.totalBiomass, greaterThan(100.0));
+      expect(updated.actualTranspiration, greaterThan(0.0));
+      expect(updated.rootBiomass, lessThanOrEqualTo(updated.totalBiomass * 0.8));
+    });
+
+    test('Stomata close at night and hypoxia reduces transpiration under waterlogging', () {
+      final (dayPlant, _) = PlantSolver.solve(
+        plant,
+        profile,
+        3600.0,
+        solarRadiation: 600.0,
+      );
+      final (nightPlant, _) = PlantSolver.solve(
+        plant,
+        profile,
+        3600.0,
+        solarRadiation: 0.0,
+      );
+      expect(dayPlant.stomatalConductance, greaterThan(nightPlant.stomatalConductance * 3));
+      expect(dayPlant.actualTranspiration, greaterThan(nightPlant.actualTranspiration * 3));
+
+      final waterloggedProfile = profile.copyWith(
+        layers: [
+          layer.copyWith(
+            waterContent: layer.porosity,
+            oxygenContent: 0.2,
+          ),
+        ],
+      );
+      final (wetPlant, _) = PlantSolver.solve(
+        plant,
+        waterloggedProfile,
+        3600.0,
+        solarRadiation: 600.0,
+      );
+      expect(wetPlant.stomatalConductance, lessThan(dayPlant.stomatalConductance));
+    });
+
+    test('Low mineral N limits biomass accumulation compared to N-rich soil', () {
+      final nPoorProfile = profile.copyWith(
+        layers: [
+          layer.copyWith(nitrateContent: 0.2, ammoniumContent: 0.2),
+        ],
+      );
+      final (richPlant, _) = PlantSolver.solve(
+        plant,
+        profile,
+        43200.0,
+        solarRadiation: 600.0,
+      );
+      final (poorPlant, _) = PlantSolver.solve(
+        plant,
+        nPoorProfile,
+        43200.0,
+        solarRadiation: 600.0,
+      );
+      expect(richPlant.totalBiomass, greaterThan(poorPlant.totalBiomass));
+    });
+
+    test('Community mycorrhiza preserves subsoil hyphae when cover crop is active', () {
+      final twoLayerProfile = SoilProfile(
+        id: 'two',
+        name: 'Two',
+        layers: [
+          layer,
+          layer.copyWith(id: 'B', depth: 0.2, thickness: 0.4),
+        ],
+        surfaceAlbedo: 0.2,
+        slope: 0.0,
+      );
+      final deepPlant = plant.copyWith(
+        rootSystem: const [
+          RootNode(x: 0.5, z: 0.05, radius: 0.01, isTip: false),
+          RootNode(x: 0.5, z: 0.35, radius: 0.01, isTip: true),
+        ],
+      );
+      final seededState = MycorrhizaState(
+        rootColonization: 0.4,
+        totalHyphalLength: 5.0,
+        layerHyphalDensities: const [10.0, 8.0],
+        fungalBiomass: 0.5,
+      );
+      final result = MycorrhizaSolver.solveCommunity(
+        twoLayerProfile,
+        [deepPlant],
+        seededState,
+        3600.0,
+        dailyPhotosynthates: const [0.05],
+        hasCoverCrop: true,
+      );
+      expect(result.mycorrhizaState.layerHyphalDensities[1], greaterThan(0.0));
     });
   });
 }

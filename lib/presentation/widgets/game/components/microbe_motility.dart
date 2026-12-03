@@ -135,10 +135,10 @@ class MicrobeMotility {
   // Population and spawning
   // ---------------------------------------------------------------------------
 
-  /// Visible colony count derived from total microbial biomass.
+  /// Visible colony count derived from total microbial biomass [mg/kg sum across layers].
   static const int minVisibleClusters = 3;
   static const int maxVisibleClusters = 12;
-  static const double clustersPerBiomass = 5.0;
+  static const double clustersPerBiomass = 0.05;
 
   /// Rhizosphere spawn offset [px].
   static const double spawnOffsetMin = 6.0;

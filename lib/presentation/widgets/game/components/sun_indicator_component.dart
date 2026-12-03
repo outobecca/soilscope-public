@@ -57,23 +57,29 @@ class SunIndicatorComponent extends PositionComponent
       Paint()..color = Colors.black.withValues(alpha: 0.2)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3)
     );
     
-    // Body
+    if (energyLevel <= 0.01 && !_isPinned && !_isHovered) {
+      return;
+    }
+
+    // Body (fades gracefully with live solarRadiation so no bright sun disc
+    // remains at midnight)
+    final discAlpha = (0.15 + 0.85 * energyLevel).clamp(0.0, 1.0);
     final sunPaint = Paint()
-      ..color = Colors.orange.shade400.withValues(alpha: 0.8);
+      ..color = Colors.orange.shade400.withValues(alpha: 0.8 * discAlpha);
     canvas.drawCircle(sunCenter, 20, sunPaint);
 
     // Inner Core
     canvas.drawCircle(
       sunCenter,
       16,
-      Paint()..color = Colors.yellow.shade100.withValues(alpha: 0.9),
+      Paint()..color = Colors.yellow.shade100.withValues(alpha: 0.9 * discAlpha),
     );
     
     // Specular Highlight
     canvas.drawCircle(
       sunCenter - const Offset(6, 6),
       8,
-      Paint()..color = Colors.white.withValues(alpha: 0.5)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2)
+      Paint()..color = Colors.white.withValues(alpha: 0.5 * discAlpha)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2)
     );
 
     // 3. Dynamic Beams & Rays
@@ -197,9 +203,9 @@ class SunIndicatorComponent extends PositionComponent
             description: l.sunIndicatorDesc,
             stats: {
               l.totalRadiation: '${rad.toStringAsFixed(1)} W/m²',
-              l.parFraction: '45%',
+              'PAR': '${state.par.toStringAsFixed(0)} µmol/m²s',
               l.absorbedPar:
-                  '${(state.plants.isNotEmpty ? state.plants.first.absorbedPAR : 0.0).toStringAsFixed(1)} W/m²',
+                  '${(state.plants.isNotEmpty ? state.plants.first.absorbedPAR : 0.0).toStringAsFixed(0)} µmol/m²s',
               l.transmission:
                   '${((state.plants.isNotEmpty ? state.plants.first.lightTransmission : 1.0) * 100).toStringAsFixed(0)}%',
             },

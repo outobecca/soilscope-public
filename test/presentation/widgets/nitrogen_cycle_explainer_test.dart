@@ -45,12 +45,22 @@ BiophysicalState seededState({double scale = 1.0}) {
   var ammonium = 0.0;
   var nitrate = 0.0;
   var gas = 0.0;
+  var totalThickness = 0.0;
   for (final layer in state.profile.layers) {
+    final w = layer.thickness > 0 ? layer.thickness : 0.0;
+    totalThickness += w;
     organic +=
-        layer.organicNitrogen + layer.maomNitrogen + layer.microbialNitrogen;
-    ammonium += layer.ammoniumContent;
-    nitrate += layer.nitrateContent;
-    gas += layer.nitrousOxideContent;
+        (layer.organicNitrogen + layer.maomNitrogen + layer.microbialNitrogen) *
+        w;
+    ammonium += layer.ammoniumContent * w;
+    nitrate += layer.nitrateContent * w;
+    gas += layer.nitrousOxideContent * w;
+  }
+  if (totalThickness > 0) {
+    organic /= totalThickness;
+    ammonium /= totalThickness;
+    nitrate /= totalThickness;
+    gas /= totalThickness;
   }
   return (organic: organic, ammonium: ammonium, nitrate: nitrate, gas: gas);
 }
@@ -240,6 +250,14 @@ void main() {
         );
         expectNoFlutterError(tester, '${surface.name} layout');
 
+        // Narrow phone viewports start collapsed so the nitrogen highlights on
+        // the canvas stay visible; expand the card to verify full content fit.
+        if (surface.size.width < 700) {
+          expect(find.textContaining('N₂ fixation'), findsNothing);
+          await tester.tap(find.byKey(const ValueKey('nitrogen-cycle-toggle')));
+          await tester.pumpAndSettle();
+        }
+
         expectCardInsideSurface(
           tester,
           surface: surface.size,
@@ -275,7 +293,7 @@ void main() {
     );
   }
 
-  testWidgets('pool totals are real cross-layer sums with their units', (
+  testWidgets('pool totals are thickness-weighted profile averages with their units', (
     tester,
   ) async {
     final state = seededState();
@@ -283,10 +301,10 @@ void main() {
     expectNoFlutterError(tester, 'pool layout');
 
     final expected = expectedPools(state);
-    expect(expected.organic, 528.0);
-    expect(expected.ammonium, 30.0);
-    expect(expected.nitrate, 18.0);
-    expect(expected.gas, closeTo(0.9, 1e-9));
+    expect(expected.organic, closeTo(179.2, 1e-9));
+    expect(expected.ammonium, closeTo(10.4, 1e-9));
+    expect(expected.nitrate, closeTo(6.6, 1e-9));
+    expect(expected.gas, closeTo(0.32, 1e-9));
 
     expect(
       displayedTotal(tester, NitrogenForm.organic),
@@ -323,14 +341,14 @@ void main() {
     tester,
   ) async {
     await pumpOverlay(tester, surface: const Size(1440, 900));
-    expect(displayedTotal(tester, NitrogenForm.organic), '528.0');
+    expect(displayedTotal(tester, NitrogenForm.organic), '179.2');
 
     final doubled = seededState(scale: 2.0);
     await pumpOverlay(tester, surface: const Size(1440, 900), state: doubled);
     expectNoFlutterError(tester, 'updated pool layout');
 
     final expected = expectedPools(doubled);
-    expect(displayedTotal(tester, NitrogenForm.organic), '1056.0');
+    expect(displayedTotal(tester, NitrogenForm.organic), '358.4');
     expect(
       displayedTotal(tester, NitrogenForm.ammonium),
       expected.ammonium.toStringAsFixed(1),
@@ -343,7 +361,7 @@ void main() {
       displayedTotal(tester, NitrogenForm.nitrousOxide),
       expected.gas.toStringAsFixed(1),
     );
-    expect(find.text('528.0'), findsNothing);
+    expect(find.text('179.2'), findsNothing);
   });
 
   testWidgets('card appears only in nitrogen mode and closes cleanly', (

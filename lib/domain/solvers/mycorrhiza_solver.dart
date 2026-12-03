@@ -4,6 +4,7 @@ import '../models/soil_profile.dart';
 import '../models/plant.dart';
 import '../../core/biophysics_utils.dart';
 import '../../core/model_config.dart';
+import 'plant/root_architecture_solver.dart';
 
 /// Mycorrhiza Symbiosis Solver
 ///
@@ -78,7 +79,7 @@ class MycorrhizaSolver {
   static double get optTempActivity =>
       ModelConfig.of('mycorrhiza.optTempActivity'); // 25°C
 
-  /// Solves mycorrhizal dynamics for one time step
+  /// Solves mycorrhizal dynamics for a single plant (delegates to community solver).
   static ({SoilProfile profile, Plant plant, MycorrhizaState mycorrhizaState})
   solve(
     SoilProfile profile,
@@ -87,88 +88,252 @@ class MycorrhizaSolver {
     double dt, {
     double dailyPhotosynthate = 0.0, // g C day⁻¹ from Farquhar model
   }) {
-    // Convert dt to days for mycorrhiza kinetics
-    final double dtDays = dt / 86400.0;
+    final result = solveCommunity(
+      profile,
+      [plant],
+      previousState,
+      dt,
+      dailyPhotosynthates: [dailyPhotosynthate],
+    );
+    return (
+      profile: result.profile,
+      plant: result.plants.first,
+      mycorrhizaState: result.mycorrhizaState,
+    );
+  }
 
-    // Environmental factors
-    final double fTemp = _temperatureResponse(profile.layers.first.temperature);
-    final double fMoisture = _moistureResponse(
-      profile.layers.first.waterContent,
-      profile.layers.first.porosity,
+  /// Integrates the shared mycorrhizal network once per step across all plants
+  /// (plus optional cover crop), preserving subsoil hyphae and conserving C/N/P.
+  static ({
+    SoilProfile profile,
+    List<Plant> plants,
+    MycorrhizaState mycorrhizaState,
+    List<double> pTransferRates,
+    List<double> nTransferRates,
+  })
+  solveCommunity(
+    SoilProfile profile,
+    List<Plant> plants,
+    MycorrhizaState previousState,
+    double dt, {
+    List<double>? dailyPhotosynthates,
+    bool hasCoverCrop = false,
+    double? previousTimeElapsed,
+    double? currentTimeElapsed,
+  }) {
+    if (profile.layers.isEmpty) {
+      return (
+        profile: profile,
+        plants: plants,
+        mycorrhizaState: previousState,
+        pTransferRates: List<double>.filled(plants.length, 0.0),
+        nTransferRates: List<double>.filled(plants.length, 0.0),
+      );
+    }
+
+    final double dtDays = dt / 86400.0;
+    final int nLayers = profile.layers.length;
+    final List<double> fTempByLayer = List<double>.generate(
+      nLayers,
+      (i) => _temperatureResponse(profile.layers[i].temperature),
+    );
+    final List<double> fMoistureByLayer = List<double>.generate(
+      nLayers,
+      (i) => _moistureResponse(
+        profile.layers[i].waterContent,
+        profile.layers[i].porosity,
+      ),
     );
 
-    // 1. Root colonization dynamics
-    final double colonization = _updateColonization(
+    // Aggregate community root biomass & per-layer root counts across all hosts
+    double totalRootBiomass = hasCoverCrop ? 200.0 : 0.0;
+    final List<int> rootsByLayer = List<int>.filled(nLayers, 0);
+    if (hasCoverCrop && rootsByLayer.isNotEmpty) {
+      rootsByLayer[0] += 3;
+    }
+    for (final plant in plants) {
+      if (plant.totalBiomass < 5.0) continue;
+      totalRootBiomass += plant.rootBiomass;
+      for (int i = 0; i < nLayers; i++) {
+        final layer = profile.layers[i];
+        final bool isLast = i == nLayers - 1;
+        rootsByLayer[i] += plant.rootSystem
+            .where(
+              (n) => RootArchitectureSolver.isNodeInLayer(
+                n.z,
+                layer,
+                isLastLayer: isLast,
+              ),
+            )
+            .length;
+      }
+    }
+
+    // Root-weighted environmental response for colonization dynamics
+    int totalRootsCount = rootsByLayer.fold(0, (a, b) => a + b);
+    double fTempRoot = fTempByLayer.first;
+    double fMoistureRoot = fMoistureByLayer.first;
+    if (totalRootsCount > 0) {
+      fTempRoot = 0.0;
+      fMoistureRoot = 0.0;
+      for (int i = 0; i < nLayers; i++) {
+        final double w = rootsByLayer[i] / totalRootsCount;
+        fTempRoot += w * fTempByLayer[i];
+        fMoistureRoot += w * fMoistureByLayer[i];
+      }
+    }
+
+    // 1. Root colonization dynamics (integrated once per step)
+    final double colonization = _updateColonizationCommunity(
       previousState.rootColonization,
-      plant,
-      fTemp,
-      fMoisture,
+      totalRootBiomass,
+      fTempRoot,
+      fMoistureRoot,
       dtDays,
     );
 
-    // 2. Hyphal network growth
-    final hyphalResult = _updateHyphalNetwork(
+    // 2. Shared extramatrical hyphal network growth & tillage disturbance (per layer)
+    final hyphalResult = _updateHyphalNetworkCommunity(
       profile,
-      plant,
+      rootsByLayer,
       previousState,
       colonization,
-      fTemp,
-      fMoisture,
+      fTempByLayer,
+      fMoistureByLayer,
       dtDays,
     );
 
-    // 3. Carbon allocation from plant to fungus
-    final double carbonToFungus = _calculateCarbonTransfer(
-      plant,
-      colonization,
-      hyphalResult.totalHyphalLength,
-      dailyPhotosynthate,
-      dtDays,
-    );
+    // 3. Carbon allocation from host plants to fungus [g C]
+    double totalCarbonToFungus = 0.0;
+    final List<double> carbonPerPlant = List<double>.filled(plants.length, 0.0);
+    for (int i = 0; i < plants.length; i++) {
+      final plant = plants[i];
+      if (plant.totalBiomass < 5.0) continue;
+      final double providedPhoto =
+          (dailyPhotosynthates != null && i < dailyPhotosynthates.length)
+          ? dailyPhotosynthates[i]
+          : 0.0;
+      final double cTransfer = _calculateCarbonTransfer(
+        plant,
+        colonization,
+        hyphalResult.totalHyphalLength,
+        providedPhoto,
+        dtDays,
+      );
+      carbonPerPlant[i] = cTransfer;
+      totalCarbonToFungus += cTransfer;
+    }
+    if (hasCoverCrop) {
+      // Cover crop contributes modest photosynthate (~0.025 g C/day) to the shared mycelium
+      final double demandFactor = (hyphalResult.totalHyphalLength / 10.0).clamp(
+        0.1,
+        1.0,
+      );
+      totalCarbonToFungus +=
+          0.025 *
+          colonization *
+          demandFactor *
+          maxCarbonTransferFraction *
+          dtDays;
+    }
 
-    // 4. Nutrient transfer from fungus to plant
+    // 4. Nutrient transfer from fungus to community [mg P, mg N]
     final nutrientResult = _calculateNutrientTransfer(
-      profile,
+      hyphalResult.profile,
       hyphalResult.layerHyphalDensities,
       colonization,
-      carbonToFungus,
-      fTemp,
+      totalCarbonToFungus,
+      fTempByLayer,
       dtDays,
     );
 
-    // 5. Update soil nutrient pools (depletion by hyphae)
-    final updatedProfile = _updateSoilNutrients(
-      hyphalResult
-          .profile, // Use the profile returned by _updateHyphalNetwork which has updated disturbance
+    // 5. Fungal turnover & aerobic respiration carbon conservation [g C]
+    final double fungalTurnoverC =
+        (previousState.fungalBiomass * hyphalTurnover * dtDays).clamp(
+          0.0,
+          previousState.fungalBiomass,
+        );
+    final double fungalRespirationC = totalCarbonToFungus * 0.7;
+    final double nextFungalBiomass =
+        (previousState.fungalBiomass +
+                totalCarbonToFungus * 0.3 -
+                fungalTurnoverC)
+            .clamp(0.0, 1e6);
+
+    // 6. Update soil nutrient, carbon (fungal necromass), and gas (respiration) pools
+    final updatedProfile = _updateSoilPools(
+      hyphalResult.profile,
       nutrientResult.pUptakeByLayer,
       nutrientResult.nUptakeByLayer,
+      hyphalResult.layerHyphalDensities,
+      fungalTurnoverC,
+      fungalRespirationC,
     );
 
-    // 6. Update plant nutrient status
-    final updatedPlant = _updatePlantNutrients(
-      plant,
-      nutrientResult.totalPTransfer,
-      nutrientResult.totalNTransfer,
-    );
+    // 7. Deduct transferred carbon & credit returned P/N proportionally per host plant
+    final List<Plant> updatedPlants = List<Plant>.from(plants);
+    final List<double> pTransferRates = List<double>.filled(plants.length, 0.0);
+    final List<double> nTransferRates = List<double>.filled(plants.length, 0.0);
+    final double plantCarbonSum = carbonPerPlant.fold(0.0, (a, b) => a + b);
+    for (int i = 0; i < updatedPlants.length; i++) {
+      final plant = updatedPlants[i];
+      if (plant.totalBiomass < 5.0) continue;
+      final double share = plantCarbonSum > 1e-12
+          ? carbonPerPlant[i] / plantCarbonSum
+          : (updatedPlants.isNotEmpty ? 1.0 / updatedPlants.length : 0.0);
+      final double pShare = nutrientResult.totalPTransfer * share;
+      final double nShare = nutrientResult.totalNTransfer * share;
+      final double pRate = dt > 0 ? pShare / dt : 0.0;
+      final double nRate = dt > 0 ? nShare / dt : 0.0;
+      pTransferRates[i] = pRate;
+      nTransferRates[i] = nRate;
+      // Convert carbon transferred [g C] to dry matter [mg] (1 g C ≈ 2200 mg dry matter)
+      final double cCostMgDry = carbonPerPlant[i] * 1000.0 * 2.2;
+      final double newBiomass = (plant.totalBiomass - cCostMgDry).clamp(
+        10.0,
+        1e9,
+      );
+      updatedPlants[i] = _updatePlantNutrients(
+        plant.copyWith(
+          totalBiomass: newBiomass,
+          rootBiomass: plant.rootBiomass.clamp(5.0, newBiomass * 0.8),
+        ),
+        pRate,
+        nRate,
+      );
+    }
 
-    // 7. Create new mycorrhiza state
+    // 8. Accumulate daily counters and reset on solar-day boundary
+    final bool newDay =
+        previousTimeElapsed != null &&
+        currentTimeElapsed != null &&
+        (previousTimeElapsed ~/ 86400) != (currentTimeElapsed ~/ 86400);
+    final double carbonToday = newDay
+        ? totalCarbonToFungus
+        : previousState.carbonTransferredToday + totalCarbonToFungus;
+    final double pToday = newDay
+        ? nutrientResult.totalPTransfer
+        : previousState.pTransferredToday + nutrientResult.totalPTransfer;
+    final double nToday = newDay
+        ? nutrientResult.totalNTransfer
+        : previousState.nTransferredToday + nutrientResult.totalNTransfer;
+
     final newState = MycorrhizaState(
       rootColonization: colonization,
       totalHyphalLength: hyphalResult.totalHyphalLength,
       layerHyphalDensities: hyphalResult.layerHyphalDensities,
-      carbonTransferredToday: carbonToFungus,
-      pTransferredToday: nutrientResult.totalPTransfer,
-      nTransferredToday: nutrientResult.totalNTransfer,
-      fungalBiomass:
-          previousState.fungalBiomass +
-          carbonToFungus * 0.3 -
-          previousState.fungalBiomass * hyphalTurnover * dtDays,
+      carbonTransferredToday: carbonToday,
+      pTransferredToday: pToday,
+      nTransferredToday: nToday,
+      fungalBiomass: nextFungalBiomass,
     );
 
     return (
       profile: updatedProfile,
-      plant: updatedPlant,
+      plants: updatedPlants,
       mycorrhizaState: newState,
+      pTransferRates: pTransferRates,
+      nTransferRates: nTransferRates,
     );
   }
 
@@ -189,19 +354,21 @@ class MycorrhizaSolver {
     return BiophysicsUtils.moistureActivityFactor(waterContent, porosity);
   }
 
-  /// Updates root colonization level
-  static double _updateColonization(
+  /// Updates root colonization level across the plant community
+  static double _updateColonizationCommunity(
     double currentColonization,
-    Plant plant,
+    double totalRootBiomass,
     double fTemp,
     double fMoisture,
     double dtDays,
   ) {
-    // Colonization increases based on root growth and environmental conditions
-    final double rootGrowthFactor = (plant.rootBiomass / 1000.0).clamp(
-      0.1,
-      2.0,
-    );
+    if (totalRootBiomass <= 0.0) {
+      return (currentColonization * math.exp(-0.02 * dtDays)).clamp(
+        0.0,
+        maxColonization,
+      );
+    }
+    final double rootGrowthFactor = (totalRootBiomass / 1000.0).clamp(0.1, 2.0);
     final double colonizationIncrease =
         colonizationRate *
         (maxColonization - currentColonization) *
@@ -210,7 +377,6 @@ class MycorrhizaSolver {
         fMoisture *
         dtDays;
 
-    // Natural decline (roots die, fungi die)
     final double colonizationDecline = currentColonization * 0.01 * dtDays;
 
     return (currentColonization + colonizationIncrease - colonizationDecline)
@@ -223,13 +389,13 @@ class MycorrhizaSolver {
     List<double> layerHyphalDensities,
     SoilProfile profile,
   })
-  _updateHyphalNetwork(
+  _updateHyphalNetworkCommunity(
     SoilProfile profile,
-    Plant plant,
+    List<int> rootsByLayer,
     MycorrhizaState previousState,
     double colonization,
-    double fTemp,
-    double fMoisture,
+    List<double> fTempByLayer,
+    List<double> fMoistureByLayer,
     double dtDays,
   ) {
     final layerDensities = List<double>.filled(profile.layers.length, 0.0);
@@ -238,17 +404,17 @@ class MycorrhizaSolver {
 
     for (int i = 0; i < profile.layers.length; i++) {
       final layer = profile.layers[i];
+      final double fTemp = fTempByLayer[i];
+      final double fMoisture = fMoistureByLayer[i];
 
       // Update Cultivation Disturbance State
       double currentDisturbance = layer.cultivationDisturbance;
       if (layer.isCultivated) {
-        // Fast mechanical breaking
         currentDisturbance = (currentDisturbance + dtDays * 10.0).clamp(
           0.0,
           1.0,
         );
       } else if (currentDisturbance > 0.0) {
-        // Gradual recovery if conditions are favorable
         if (fTemp > 0.1 && fMoisture > 0.1) {
           currentDisturbance = (currentDisturbance - dtDays * 0.05).clamp(
             0.0,
@@ -257,52 +423,40 @@ class MycorrhizaSolver {
         }
       }
 
+      final int rootsInLayer = rootsByLayer[i];
+      final double previousDensity =
+          i < previousState.layerHyphalDensities.length
+          ? previousState.layerHyphalDensities[i]
+          : 0.0;
+
+      final double disturbanceDecay =
+          previousDensity * currentDisturbance * 5.0 * dtDays;
+      final double turnover =
+          (previousDensity * hyphalTurnover * dtDays) + disturbanceDecay;
+
+      final double growth = rootsInLayer > 0
+          ? hyphalGrowthRate *
+                colonization *
+                rootsInLayer *
+                fTemp *
+                fMoisture *
+                dtDays
+          : 0.0;
+
+      final double maxInLayer =
+          maxHyphalDensity *
+          (1.0 - layer.clayFraction * 0.5) *
+          (1.0 - currentDisturbance * 0.9);
+      layerDensities[i] = (previousDensity + growth - turnover).clamp(
+        0.0,
+        maxInLayer,
+      );
+
+      totalLength += layerDensities[i] * layer.thickness;
+
       updatedLayers[i] = layer.copyWith(
         cultivationDisturbance: currentDisturbance,
       );
-
-      // Count roots in this layer
-      final rootsInLayer = plant.rootSystem
-          .where(
-            (n) => n.z >= layer.depth && n.z <= layer.depth + layer.thickness,
-          )
-          .length;
-
-      if (rootsInLayer > 0) {
-        // Hyphal growth from colonized roots
-        final double previousDensity =
-            i < previousState.layerHyphalDensities.length
-            ? previousState.layerHyphalDensities[i]
-            : 0.0;
-
-        // Growth proportional to colonization, roots, and available C
-        final double growth =
-            hyphalGrowthRate *
-            colonization *
-            rootsInLayer *
-            fTemp *
-            fMoisture *
-            dtDays;
-
-        // Turnover is massively increased by cultivation disturbance
-        // Isaac (1992): Tillage disrupts the extraradical mycelial network
-        final double disturbanceDecay =
-            previousDensity * currentDisturbance * 5.0 * dtDays;
-        final double turnover =
-            (previousDensity * hyphalTurnover * dtDays) + disturbanceDecay;
-
-        // New density (limited by soil pore space)
-        final double maxInLayer =
-            maxHyphalDensity *
-            (1.0 - layer.clayFraction * 0.5) *
-            (1.0 - currentDisturbance * 0.9);
-        layerDensities[i] = (previousDensity + growth - turnover).clamp(
-          0.0,
-          maxInLayer,
-        );
-
-        totalLength += layerDensities[i] * layer.thickness;
-      }
     }
 
     return (
@@ -312,7 +466,7 @@ class MycorrhizaSolver {
     );
   }
 
-  /// Calculates carbon transfer from plant to fungus
+  /// Calculates carbon transfer from plant to fungus [g C]
   static double _calculateCarbonTransfer(
     Plant plant,
     double colonization,
@@ -320,15 +474,13 @@ class MycorrhizaSolver {
     double dailyPhotosynthate,
     double dtDays,
   ) {
-    // Carbon transfer depends on colonization level and hyphal demand
     final double demandFactor = (hyphalLength / 10.0).clamp(0.1, 1.0);
 
-    // Photosynthate available for transfer
+    // Photosynthate in [g C / day]. Fallback estimates ~5% of plant dry mass [g] per day.
     final double availableC = dailyPhotosynthate > 0
         ? dailyPhotosynthate
-        : plant.totalBiomass * 0.001; // Estimate if not provided
+        : (plant.totalBiomass * 1e-3) * 0.05;
 
-    // Transfer scaled by colonization and capped by max fraction
     return availableC *
         colonization *
         demandFactor *
@@ -336,7 +488,8 @@ class MycorrhizaSolver {
         dtDays;
   }
 
-  /// Calculates nutrient transfer from fungus to plant
+  /// Calculates nutrient transfer from fungus to plant [mg P, mg N] with exact
+  /// soil-to-plant mass balance and shared stoichiometric C budget.
   static ({
     double totalPTransfer,
     double totalNTransfer,
@@ -348,97 +501,151 @@ class MycorrhizaSolver {
     List<double> hyphalDensities,
     double colonization,
     double carbonAvailable,
-    double fTemp,
+    List<double> fTempByLayer,
     double dtDays,
   ) {
-    final pUptake = List<double>.filled(profile.layers.length, 0.0);
-    final nUptake = List<double>.filled(profile.layers.length, 0.0);
+    final pUptake = List<double>.filled(profile.layers.length, 0.0); // mg P
+    final nUptake = List<double>.filled(profile.layers.length, 0.0); // mg N
     double totalP = 0.0;
     double totalN = 0.0;
 
     for (int i = 0; i < profile.layers.length; i++) {
-      if (i < hyphalDensities.length && hyphalDensities[i] > 0) {
+      if (i < hyphalDensities.length &&
+          hyphalDensities[i] > 0 &&
+          colonization > 0) {
         final layer = profile.layers[i];
+        final double fTemp = fTempByLayer[i];
+        final double soilMassPerM2 = math.max(
+          1.0,
+          layer.bulkDensity * layer.thickness,
+        );
 
-        // P uptake enhanced by hyphal exploration
-        // Hyphae can access sorbed P more effectively
-        final double pAvailable =
-            layer.phosphateContent * 0.1; // Labile fraction
+        // Total labile P and NH4 in the layer [mg] scaled by active colonization
+        final double pAvailableMg = layer.phosphateContent * soilMassPerM2 * 0.1;
         final double pUptakeRate =
-            pAvailable *
+            pAvailableMg *
             hyphalDensities[i] *
+            colonization *
             pUptakeEfficiency *
             1e-4 *
             fTemp *
             dtDays;
-        pUptake[i] = pUptakeRate.clamp(
-          0.0,
-          pAvailable * 0.1,
-        ); // Max 10% per step
+        pUptake[i] = pUptakeRate.clamp(0.0, pAvailableMg * 0.1);
 
-        // N uptake (primarily ammonium for AM fungi)
-        final double nAvailable = layer.ammoniumContent * 0.2;
+        final double nAvailableMg = layer.ammoniumContent * soilMassPerM2 * 0.2;
         final double nUptakeRate =
-            nAvailable *
+            nAvailableMg *
             hyphalDensities[i] *
+            colonization *
             nUptakeEfficiency *
             1e-4 *
             fTemp *
             dtDays;
-        nUptake[i] = nUptakeRate.clamp(0.0, nAvailable * 0.1);
+        nUptake[i] = nUptakeRate.clamp(0.0, nAvailableMg * 0.1);
 
         totalP += pUptake[i];
         totalN += nUptake[i];
       }
     }
 
-    // Transfer to plant is limited by available carbon "payment"
-    final double maxPFromC = carbonAvailable / cCostPerP;
-    final double maxNFromC = carbonAvailable / cCostPerN;
-
-    // Scale if uptake exceeds what can be "purchased"
-    if (totalP > maxPFromC) {
-      final scale = maxPFromC / totalP;
+    // Shared carbon payment budget across both P and N (no double-spending C)
+    final double totalCarbonDemand = totalP * cCostPerP + totalN * cCostPerN;
+    if (totalCarbonDemand > carbonAvailable && totalCarbonDemand > 1e-18) {
+      final double scale = (carbonAvailable / totalCarbonDemand).clamp(
+        0.0,
+        1.0,
+      );
       for (int i = 0; i < pUptake.length; i++) {
         pUptake[i] *= scale;
-      }
-      totalP = maxPFromC;
-    }
-    if (totalN > maxNFromC) {
-      final scale = maxNFromC / totalN;
-      for (int i = 0; i < nUptake.length; i++) {
         nUptake[i] *= scale;
       }
-      totalN = maxNFromC;
+      totalP *= scale;
+      totalN *= scale;
     }
 
+    // Exact mass conservation: soil depletion equals plant credit
     return (
-      totalPTransfer: totalP * colonization, // Transfer scaled by colonization
-      totalNTransfer: totalN * colonization,
+      totalPTransfer: totalP,
+      totalNTransfer: totalN,
       pUptakeByLayer: pUptake,
       nUptakeByLayer: nUptake,
     );
   }
 
-  /// Updates soil nutrient pools after mycorrhizal uptake
-  static SoilProfile _updateSoilNutrients(
+  /// Updates soil nutrient, carbon (fungal turnover necromass), and gas
+  /// (fungal aerobic respiration) pools conservatively.
+  static SoilProfile _updateSoilPools(
     SoilProfile profile,
-    List<double> pUptake,
-    List<double> nUptake,
+    List<double> pUptakeMg,
+    List<double> nUptakeMg,
+    List<double> hyphalDensities,
+    double fungalTurnoverCGrams,
+    double fungalRespirationCGrams,
   ) {
     final updatedLayers = List<SoilLayer>.from(profile.layers);
     final double phosphateMax = ModelConfig.of('phosphateMax');
     final double ammoniumMax = ModelConfig.of('ammoniumMax');
+    final double pomMax = ModelConfig.of('particulateOrganicMatterMax');
+
+    double totalHyphalWeight = 0.0;
+    for (int i = 0; i < updatedLayers.length; i++) {
+      final double d = i < hyphalDensities.length ? hyphalDensities[i] : 0.0;
+      totalHyphalWeight += d * updatedLayers[i].thickness;
+    }
 
     for (int i = 0; i < updatedLayers.length; i++) {
-      if (i < pUptake.length) {
-        updatedLayers[i] = updatedLayers[i].copyWith(
-          phosphateContent: (updatedLayers[i].phosphateContent - pUptake[i])
-              .clamp(0.0, phosphateMax),
-          ammoniumContent: (updatedLayers[i].ammoniumContent - nUptake[i])
-              .clamp(0.0, ammoniumMax),
-        );
-      }
+      final layer = updatedLayers[i];
+      final double soilMassPerM2 = math.max(
+        1.0,
+        layer.bulkDensity * layer.thickness,
+      );
+      final double deltaP = i < pUptakeMg.length
+          ? pUptakeMg[i] / soilMassPerM2
+          : 0.0;
+      final double deltaN = i < nUptakeMg.length
+          ? nUptakeMg[i] / soilMassPerM2
+          : 0.0;
+      final double newNh4 = (layer.ammoniumContent - deltaN).clamp(
+        0.0,
+        ammoniumMax,
+      );
+
+      // Weight for routing fungal turnover C and respiration CO2/O2 into this layer
+      final double layerWeight = totalHyphalWeight > 1e-12
+          ? ((i < hyphalDensities.length ? hyphalDensities[i] : 0.0) *
+                layer.thickness /
+                totalHyphalWeight)
+          : (i == 0 ? 1.0 : 0.0);
+
+      // Dead fungal biomass [g C] -> [kg C/m³] returned to POM/labile C
+      final double turnoverKgM3 =
+          (fungalTurnoverCGrams * layerWeight * 1e-3) /
+          math.max(1e-3, layer.thickness);
+      final double newPom = (layer.particulateOrganicMatter + turnoverKgM3)
+          .clamp(0.0, pomMax);
+
+      // Fungal aerobic respiration [g C] -> [mol CO2 / m³ soil air]
+      final double epsGas = (layer.porosity - layer.waterContent).clamp(
+        0.01,
+        1.0,
+      );
+      final double respMolAir =
+          ((fungalRespirationCGrams * layerWeight) / 12.011) /
+          (math.max(1e-3, layer.thickness) * epsGas);
+
+      updatedLayers[i] = layer.copyWith(
+        phosphateContent: (layer.phosphateContent - deltaP).clamp(
+          0.0,
+          phosphateMax,
+        ),
+        ammoniumContent: newNh4,
+        nitrogenContent: newNh4 + layer.nitrateContent,
+        particulateOrganicMatter: newPom,
+        labileCarbon: newPom,
+        organicCarbon: newPom + layer.mineralAssociatedOrganicMatter,
+        co2Content: (layer.co2Content + respMolAir).clamp(0.0, 5.0),
+        oxygenContent: (layer.oxygenContent - respMolAir).clamp(0.0, 10.0),
+      );
     }
 
     return profile.copyWith(layers: updatedLayers);

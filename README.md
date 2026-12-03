@@ -4,9 +4,23 @@
 > continuum (SPAC) simulator that combines gamified learning with computational
 > ecophysiology. It was built as a horticulture thesis project using agentic
 > coding, runs on Flutter (web, Android, iOS), and ships in English and Finnish.
-> See [AUDIT.md](AUDIT.md) for the engineering audit and roadmap.
+> See [AUDIT.md](AUDIT.md) and the iteration reports in [docs/](docs/) for the
+> engineering audits, stabilization milestones, and scientific validation roadmap.
 
 SoilScope on tieteellisesti tarkka maaperä-kasvi-ilmakehä-jatkumon (SPAC) simulaattori, joka yhdistää pelillistetyn oppimisen ja laskennallisen ekofysiologian. Sovellus on kehitetty osana puutarhatalouden hortonomin (AMK) opinnäytetyötä, Agentic Coding-menetelmin.
+
+---
+
+## 📸 Kuvakaappauksia
+
+### Skenaariovalikko ja omat skenaariot
+![Skenaariovalikko](docs/screenshots/01_scenario_selection.png)
+
+### Simulaation päänäkymä (SPAC-jatkumo ja kenttämittarit)
+![Simulaation päänäkymä](docs/screenshots/02_simulation_main.png)
+
+### Nanovision-mikroskooppi (Ritsosfääri 600x) ja tarkastelupaneeli
+![Nanovision-mikroskooppi](docs/screenshots/03_nanovision_microscope.png)
 
 ---
 
@@ -87,9 +101,27 @@ SoilScope on tieteellisesti tarkka maaperä-kasvi-ilmakehä-jatkumon (SPAC) simu
 
 ### 🔬 Validointi & Diagnostiikka
 - **Tilastolliset metriikat**: RMSE, NSE, R², MAE.
-- **Kytkentämatriisi** järjestelmädiagnostiikkaan.
 - **Reference Check -välilehti**: havainnollistavan kuvion vertailu (RMSE, NSE, R²). Nykyinen referenssi on mallin tuottama synteettinen kuvio, ei mitattua kenttädataa; mitatun datan pudotusohje on tiedostossa [docs/validation/README.md](docs/validation/README.md).
 - **Automatisoitu referenssikynnys** `test/validation/`-hakemistossa: NSE/RMSE-assertiot pysäyttävät solverin regressiot. Täysi testisarja kattaa biofysiikan solverit, mikroskooppiohjaimet ja käyttöliittymän.
+- **Kehitysmalli ja iteraatiodokumentaatio**: sovelluksen vakauttamisen ja käytettävyyden parantamisen iteraatiot on dokumentoitu [`docs/`](docs/)-kansiossa (ks. alla) sekä Wiki-oppaassa [wiki/Open-Development-and-Free-Tooling.md](wiki/Open-Development-and-Free-Tooling.md).
+
+---
+
+## 📚 Kehitysiteraatiot ja tutkimusdokumentaatio
+
+SoilScopea on kehitetty ja saatettu käytännössä toimivaksi, tieteellisesti johdonmukaiseksi simulaattoriksi vaiheittaisten auditointi- ja korjausiteraatioiden avulla. Keskeiset iteraatiot on dokumentoitu [`docs/`](docs/)-hakemistoon:
+
+1. **[Tutkimusdokumentti: Freebuff-kehitysympäristö ja SoilScope-jatkokehitys (PDF)](docs/Tutkimusdokumentti_%20Freebuff-kehitysymp%C3%A4rist%C3%B6%20ja%20SoilScope-jatkokehitys.pdf)** *(syksy 2026)*
+   - Arvioi maksuttoman Freebuff-kehitysympäristön käyttöä SoilScopen jatkokehityksessä ja dokumentoi 6-vaiheisen vakautusiteraation: simulaatiopinnan ja elinkaaren korjaukset, ydintyönkulut ja datavirrat, kosketus- ja kanvaskäytettävyys, renderöinnin tehokkuus ja profilointi, keskitetty mallikonfiguraatio ja sormenjälkiseuranta (`ModelConfig` / `ModelParameterSet`) sekä säilyvyys- ja herkkyysvalidointi deterministisen julkaisuportin (`tool/release_check.sh`) osana.
+2. **[Iteraatiodokumentti: SoilScope-simulaation vakautus ja UX-parannukset – Antigravity, Gemini Neo & Carbo (PDF)](docs/Iteraatiodokumentti_%20SoilScope-simulaation%20vakautus%20ja%20UX-parannukset%20%28Antigravity%2C%20Gemini%20Neo%20%26%20Carbo%29.pdf)** *(marraskuu 2026)*
+   - Dokumentoi jatkokehitysiteraation, jossa simulaatiomoottori ja käyttöliittymä yhtenäistettiin käyttökelpoiseen tilaan: maaperän, kasvin, mykorritsan, redox-kemian ja pisteytyksen tieteelliset ja massatasekorjaukset, HUD-mittareiden, Logic Labin ja Flame-animaatioiden kytkeminen live-tilaan, päivänvalon/PAR-lähtötilan ja verson visualisoinnin vakautus, mobiilin Nanovision-käytettävyys, Skenaarioeditorin uudistus, tutoriaalin ja korostusopastuksen kohdistaminen todellisiin säätimiin sekä lokalisointi- ja CI-työkalut (`tool/gen_l10n.py`).
+
+### Muu tekninen dokumentaatio
+- **[AUDIT.md](AUDIT.md)** — Koodikannan auditointi, havaitut puutteet ja vaiheistettu korjaussuunnitelma
+- **[EFFICIENCY_REVIEW.md](EFFICIENCY_REVIEW.md)** & **[PERFORMANCE.md](PERFORMANCE.md)** — Renderöinti- ja laskentatehokkuuden katsaus sekä suorituskykyprofilointi
+- **[MODULE_MAP.md](MODULE_MAP.md)** — Moduulirakenne ja arkkitehtuurikartta
+- **[docs/validation/README.md](docs/validation/README.md)** — Validointiprotokolla ja ohje mitatun kenttädatan liittämiseen
+- **[wiki/Open-Development-and-Free-Tooling.md](wiki/Open-Development-and-Free-Tooling.md)** — Tiivistetty työnkulkuopas avoimeen kehitykseen ilmaisilla tekoälytyökaluilla
 
 ---
 
@@ -124,10 +156,10 @@ Tällä hetkellä simulaatio on rakennettu puhtaasti Dartilla, hyödyntäen Flam
 ### 🐛 Tiedossa olevat rajoitteet ja tieteelliset haasteet (Known Issues)
 Seuraavat osa-alueet vaativat vielä tutkimuksellista validointia ja kooditason kontribuutioita:
 
-* **pH:n dynaaminen palaute:** Mineralisaation ja nitrifikaation kinetiikka on toistaiseksi yksinkertaistettu. Lokaalin pH-arvon muutosten vaikutusta entsyymiaktiivisuuteen ei vielä lasketa dynaamisesti takaisinkytkentänä.
+* **pH:n dynaaminen palaute:** `MicrobialEnzymesSolver` huomioi jo pH-optimit entsyymiaktiivisuudessa, mutta maaperän pH:n dynaaminen puskurointi ja nitrifikaation/juurieritteiden aiheuttama takaisinkytkentä maaperän happamuuteen on toistaiseksi yksinkertaistettu.
 * **Visuaaliset rajoitteet vs. Biologinen todellisuus:** Suorituskykysyistä (vältääksemme Flame-moottorin GC-kuormitusta ja renderöinnin hidastumista) mikrobiklustereiden ja ravinnehiukkasten maksimimäärät on tällä hetkellä kovakoodattu. Tämä abstrahoi visuaalisesti biomassan todellisen mittakaavan.
 * **Denitrifikaation reunaehdot:** Veden kyllästämän huokostilavuuden (WFPS) kynnysarvot ja niiden suora korrelaatio typen kaasumaiseen hävikkiin ($N_2$, $N_2O$) vaativat hienosäätöä asiantuntijoiden datasettien pohjalta.
-* **Kosteusprofiili ja kapillaarisuus:** Maaperän kosteutta käsitellään toistaiseksi liian homogeenisesti; kapillaarisen nousun fysiikka savimaissa puuttuu vielä mallista.
+* **Kosteusprofiili ja kapillaarisuus:** Maaperän kosteutta mallinnetaan 1D-kerrosprofiilina ja kapillaarinen nousu visualisoidaan kuivumisnäkymässä, mutta hienojakoisten savimaiden tarkka hystereesi- ja kapillaaridynamiikka vaatii vielä jatkokalibrointia kenttäaineistolla.
 * **Validointiaineisto:** Mukana ei ole mitattua kenttädataa. Tarkkuusportti on toistaiseksi illustratiivinen regressiotarkistus, ei näyttö kenttätarkkuudesta. Mitatun aineiston pudotusohje on tiedostossa [`docs/validation/README.md`](docs/validation/README.md).
 
 Otamme mielellämme vastaan Pull Requesteja – koskivat ne sitten Dart-koodin optimointia tai fysiologisten kaavojen korjaamista!
@@ -145,10 +177,10 @@ Katso täydet ehdot tiedostosta [LICENSE.md](LICENSE.md).
 | Kirjasto | Käyttötarkoitus | Lisenssi |
 | :--- | :--- | :--- |
 | **Flutter SDK** | Käyttöliittymäkehys | BSD-3-Clause |
+| **material_ui / cupertino_ui** | Flutter 3.50+ erilliset UI-komponenttikirjastot | BSD-3-Clause |
 | **Flame** | 2D-pelimoottori ja animaatiot | MIT |
 | **Flutter Riverpod** | Reaktiivinen tilanhallinta | MIT |
 | **Equations** | Matemaattiset ratkaisijat | MIT |
-| **Oxygen** | Kevyt ECS-fysiikkamoottori | MIT |
 | **Flutter SVG** | Vektorigrafiikan renderöinti | MIT |
 | **Freezed** | Immuuttomat datamallit | MIT |
 | **Intl** | Kansainvälistyminen ja lokalisointi | BSD-3-Clause |

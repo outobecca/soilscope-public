@@ -90,7 +90,9 @@ class WeatherComponent extends PositionComponent
   void update(double dt) {
     super.update(dt);
     final state = game.simulationState;
-    if (state == null || !state.isRunning) return;
+    if (state == null || !game.animationClock.isLive || !state.isRunning) {
+      return;
+    }
 
     // Reposition to follow camera horizontally
     position.x = game.camera.viewfinder.position.x - size.x / 2;

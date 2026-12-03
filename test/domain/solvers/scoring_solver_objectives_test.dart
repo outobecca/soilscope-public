@@ -114,9 +114,9 @@ void main() {
           title: 'High yield',
         ),
         MissionObjective(
-          id: 'carbon_60',
+          id: 'carbon_20',
           type: 'carbon',
-          targetValue: 60,
+          targetValue: 20,
           title: 'Carbon',
         ),
         MissionObjective(
@@ -152,7 +152,7 @@ void main() {
       containsAll([
         'legacy',
         'yield_50',
-        'carbon_60',
+        'carbon_20',
         'structure_80',
         'wet_eh',
         'leach_20',

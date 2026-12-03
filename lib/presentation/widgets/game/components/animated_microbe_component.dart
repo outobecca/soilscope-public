@@ -15,8 +15,8 @@ import '../../../providers/simulation_provider.dart';
 import '../../../../domain/models/biophysical_state.dart';
 import '../../../../domain/solvers/particle_physics_solver.dart';
 import 'data_hotspot_component.dart';
-import 'soil_layer_component.dart';
 import 'particle_system_component.dart';
+import 'simulation_animation_layer_component.dart';
 import 'biological_entity_mixin.dart';
 import 'visual_time_mixin.dart';
 import 'visual_seed.dart';
@@ -104,7 +104,10 @@ class AnimatedMicrobeComponent extends PositionComponent
     super.update(dt);
 
     final state = game.simulationState;
-    if (state == null || !state.isRunning || state.profile.layers.isEmpty) {
+    if (state == null ||
+        !game.animationClock.isLive ||
+        !state.isRunning ||
+        state.profile.layers.isEmpty) {
       return;
     }
 
@@ -319,7 +322,10 @@ class AnimatedMicrobeComponent extends PositionComponent
 
   /// Pulls nearby immobilized particles towards the microbe center and "absorbs" them.
   void _handleImmobilizationAnchoring(double vdt) {
-    final particleField = game.world.children
+    final animLayer = game.world.children
+        .whereType<SimulationAnimationLayerComponent>()
+        .firstOrNull;
+    final particleField = animLayer?.children
         .whereType<MolecularParticleFieldComponent>()
         .firstOrNull;
     if (particleField == null) return;
@@ -332,7 +338,9 @@ class AnimatedMicrobeComponent extends PositionComponent
     const captureRadius = MicrobeMotility.immobilizationCaptureRadius;
     const pullStrength = MicrobeMotility.immobilizationPullStrength;
 
-    for (int i = 0; i < data.length; i += 7) {
+    // Shared particle buffer stride is 10:
+    // [id, x, y, vx, vy, type, visualState, x0, y0, t]
+    for (int i = 0; i + 9 < data.length; i += 10) {
       final pState = data[i + 6];
       if (pState >= 0) continue; // Not immobilized
 
@@ -345,6 +353,7 @@ class AnimatedMicrobeComponent extends PositionComponent
         if (dist < captureRadius) {
           // CAPTURE ANIMATION
           final pTypeIdx = data[i + 5].toInt();
+          if (pTypeIdx < 0 || pTypeIdx >= ParticleType.values.length) continue;
           final type = ParticleType.values[pTypeIdx];
 
           // Add to visual cluster
@@ -405,7 +414,7 @@ class AnimatedMicrobeComponent extends PositionComponent
 
   String? _getCurrentLayerId(BiophysicalState state) {
     final relY = (position.y - game.soilSurfaceY) / game.soilColumnHeight;
-    final depth = relY * 1.0; // Assume 1m soil depth for mapping
+    final depth = relY * game.activeProfileThickness;
     for (final layer in state.profile.layers) {
       if (depth >= layer.depth && depth <= layer.depth + layer.thickness) {
         return layer.id;
@@ -427,9 +436,9 @@ class AnimatedMicrobeComponent extends PositionComponent
     Vector2? bestTarget;
 
     // 1. Evaluate local hotspots (opportunistic centres).
-    final hotspots = game.world.children
-        .whereType<SoilLayerComponent>()
-        .expand((l) => l.children.whereType<DataHotspotComponent>())
+    final hotspots = game.technicalHotspotLayer
+        .descendants()
+        .whereType<DataHotspotComponent>()
         .toList();
 
     for (final h in hotspots) {
@@ -566,10 +575,14 @@ class AnimatedMicrobeComponent extends PositionComponent
     final zoomLOD = (zoom - 0.3).clamp(0.0, 1.0);
     if (zoomLOD <= 0) return;
 
-    final layer = state.profile.layers.first;
+    final layer = state.profile.layers.firstWhere(
+      (l) => l.id == _getCurrentLayerId(state),
+      orElse: () => state.profile.layers.first,
+    );
 
-    // Clustering: The cluster represents a dense biomass zone
-    final biomassIntensity = (layer.microbialBiomass / 0.5).clamp(0.5, 3.0);
+    // Clustering: scale smoothly across realistic microbialBiomass (0..500 mg C/kg)
+    final biomassIntensity =
+        (0.5 + (layer.microbialBiomass / 200.0) * 2.5).clamp(0.5, 3.0);
     final center = Offset(size.x / 2, size.y / 2);
     final baseColor = Color.lerp(
       CPKStandards.colorMicrobeZone,
@@ -724,7 +737,10 @@ class AnimatedMicrobeComponent extends PositionComponent
     final l = game.l10n;
     final state = game.simulationState;
     if (state == null || state.profile.layers.isEmpty) return;
-    final layer = state.profile.layers.first;
+    final layer = state.profile.layers.firstWhere(
+      (l) => l.id == _getCurrentLayerId(state),
+      orElse: () => state.profile.layers.first,
+    );
     game.ref
         .read(uIStateProvider.notifier)
         .setHoverInfo(
@@ -736,7 +752,7 @@ class AnimatedMicrobeComponent extends PositionComponent
               l.metabolicActivity:
                   '${(BiophysicsUtils.q10Factor(layer.temperature) * 100).toStringAsFixed(0)}%',
               l.biomassDensity:
-                  '${layer.microbialBiomass.toStringAsFixed(2)} kg/m³',
+                  '${layer.microbialBiomass.toStringAsFixed(1)} mg C/kg',
               l.immobilizedNutrients: '${_absorbedNutrients.length} units',
             },
             isPinned: pinned,

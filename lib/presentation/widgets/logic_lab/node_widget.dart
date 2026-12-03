@@ -224,7 +224,7 @@ class NodeWidget extends StatelessWidget {
   String _getOutputUnit() {
     final label = node.label.toLowerCase();
     if (label.contains('nitrification')) {
-      return 'mol/m²/s';
+      return 'mg/kg/h';
     } else if (label.contains('theta') || label.contains('water content') || label.contains('moisture')) {
       return 'm³/m³';
     } else if (label.contains('photosynthesis') || label.contains('photo')) {
@@ -356,17 +356,29 @@ class _EditableValueFieldState extends State<_EditableValueField> {
   late TextEditingController _controller;
   bool _isEditing = false;
 
+  static String _formatEditable(double value) {
+    if (value == 0) return '0';
+    final abs = value.abs();
+    if (abs < 0.01 || abs >= 10000) {
+      return value.toStringAsExponential(2);
+    }
+    if (abs < 1.0) {
+      return value.toStringAsFixed(3);
+    }
+    return value.toStringAsFixed(2);
+  }
+
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.value.toStringAsFixed(2));
+    _controller = TextEditingController(text: _formatEditable(widget.value));
   }
 
   @override
   void didUpdateWidget(_EditableValueField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_isEditing && oldWidget.value != widget.value) {
-      _controller.text = widget.value.toStringAsFixed(2);
+      _controller.text = _formatEditable(widget.value);
     }
   }
 
@@ -378,11 +390,11 @@ class _EditableValueFieldState extends State<_EditableValueField> {
 
   void _submit() {
     setState(() => _isEditing = false);
-    final parsed = double.tryParse(_controller.text);
-    if (parsed != null && widget.onChanged != null) {
+    final parsed = double.tryParse(_controller.text.trim());
+    if (parsed != null && parsed.isFinite && widget.onChanged != null) {
       widget.onChanged!(parsed);
     } else {
-      _controller.text = widget.value.toStringAsFixed(2);
+      _controller.text = _formatEditable(widget.value);
     }
   }
 
@@ -394,11 +406,9 @@ class _EditableValueFieldState extends State<_EditableValueField> {
           ? TextField(
               controller: _controller,
               autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
+              keyboardType: TextInputType.text,
               inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[\d.\-]')),
+                FilteringTextInputFormatter.allow(RegExp(r'[\d.\-+eE]')),
               ],
               style: const TextStyle(
                 color: Colors.amber,
@@ -415,7 +425,7 @@ class _EditableValueFieldState extends State<_EditableValueField> {
               onEditingComplete: _submit,
             )
           : Text(
-              widget.value.toStringAsFixed(2),
+              _formatEditable(widget.value),
               textAlign: TextAlign.right,
               style: const TextStyle(
                 color: Colors.amber,

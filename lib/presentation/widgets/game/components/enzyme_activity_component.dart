@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart' hide PointerMoveEvent;
 import '../soil_scope_game.dart';
 import '../../../../domain/models/biophysical_state.dart';
 import 'animated_microbe_component.dart';
+import 'biological_entities_component.dart';
 import 'scene_coordinate_mapper.dart';
 import 'selection_node_component.dart';
+import 'simulation_animation_layer_component.dart';
 import 'animation_math.dart';
 import 'visual_seed.dart';
 
@@ -27,7 +29,9 @@ class EnzymeActivityComponent extends PositionComponent
   void update(double dt) {
     super.update(dt);
     final state = game.simulationState;
-    if (state == null || !state.isRunning) return;
+    if (state == null || !game.animationClock.isLive || !state.isRunning) {
+      return;
+    }
 
     // Spawning tied to microbial population and metabolic potential
     final totalBiomass = state.profile.layers.fold<double>(
@@ -38,8 +42,11 @@ class EnzymeActivityComponent extends PositionComponent
         state.profile.layers.fold<double>(0, (sum, l) => sum + l.epsContent) /
         state.profile.layers.length;
 
-    // Higher biomass and EPS -> more frequent ripples
-    final spawnInterval = (1.5 / (totalBiomass * 0.5 + 0.2)).clamp(0.4, 3.0);
+    // Higher biomass [mg C/kg] and EPS -> more frequent ripples
+    final spawnInterval = (1.5 / ((totalBiomass / 300.0) + 0.2)).clamp(
+      0.4,
+      3.0,
+    );
 
     if (_spawnAccumulator.consume(dt, 1.0 / spawnInterval) > 0) {
       _spawnEnzymeAtHotspot(state, avgEps);
@@ -54,9 +61,17 @@ class EnzymeActivityComponent extends PositionComponent
   void _spawnEnzymeAtHotspot(BiophysicalState state, double intensity) {
     if (_waves.length > 30) return;
 
-    final microbes = game.world.children
-        .query<AnimatedMicrobeComponent>()
-        .toList();
+    final animLayer = game.world.children
+        .whereType<SimulationAnimationLayerComponent>()
+        .firstOrNull;
+    final biologicalEntities = animLayer?.children
+        .whereType<BiologicalEntitiesComponent>()
+        .firstOrNull;
+    final microbes =
+        biologicalEntities?.children
+            .whereType<AnimatedMicrobeComponent>()
+            .toList() ??
+        const <AnimatedMicrobeComponent>[];
     final rootTips = [
       for (final plant in state.plants)
         for (final node in plant.rootSystem.where((n) => n.isTip))

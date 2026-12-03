@@ -196,7 +196,7 @@ class SoilLayerComponent extends PositionComponent
         'pH': layer.ph.toStringAsFixed(1),
         'ORP': '${layer.redoxPotential.toStringAsFixed(0)}mV',
         game.l10n.organicCarbonLabel:
-            '${(layer.organicCarbon * 100).toStringAsFixed(2)}%',
+            '${((layer.organicCarbon / (layer.bulkDensity > 0 ? layer.bulkDensity : 1400.0)) * 100).toStringAsFixed(2)}% (${layer.organicCarbon.toStringAsFixed(1)} kg/m³)',
         game.l10n.bulkDensity: '${layer.bulkDensity.toStringAsFixed(0)} kg/m³',
         game.l10n.porosity: '${(layer.porosity * 100).toStringAsFixed(0)}%',
       };
@@ -206,7 +206,7 @@ class SoilLayerComponent extends PositionComponent
             HoverInfo(
               title: _layer.name.isNotEmpty
                   ? _layer.name.toUpperCase()
-                  : 'KERROS ${layerId.toUpperCase()}',
+                  : '${game.l10n.soilProfile.toUpperCase()} ${layerId.toUpperCase()}',
               description: _layer.description.isNotEmpty
                   ? _layer.description
                   : game.l10n.layerAnalysisDesc,
@@ -671,9 +671,9 @@ class SoilLayerComponent extends PositionComponent
     try {
       final layer = state.profile.layers.firstWhere((l) => l.id == layerId);
 
-      // 1. Read Nitrification Flux (NH4 -> NO3) from Isolate
+      // 1. Read Nitrification Flux (NH4 -> NO3) from Isolate [mg N/kg/s]
       final double nitRate = layer.nitrificationRate;
-      final double nNitrified = layer.ammoniumContent * nitRate; // mg/kg/s
+      final double nNitrified = nitRate;
 
       final double redoxOpacity = layer.redoxPotential < 200 ? 0.1 : 1.0;
       // Aerobic nitrogen scenarios get a denser visual signal, while a

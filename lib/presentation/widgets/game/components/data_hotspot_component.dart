@@ -181,14 +181,14 @@ class DataHotspotComponent extends CircleComponent
           break;
         case 'O2': 
           value = layer.oxygenContent.toStringAsFixed(2);
-          unit = "mol/m³ Dissolved";
+          unit = "mol/m³ (Soil Air)";
           break;
         case 'POM-N': 
-          value = layer.particulateOrganicMatter.toStringAsFixed(1);
+          value = layer.organicNitrogen.toStringAsFixed(1);
           unit = "mg/kg (Particulate)";
           break;
         case 'Mic-N': 
-          value = layer.microbialBiomass.toStringAsFixed(1);
+          value = layer.microbialNitrogen.toStringAsFixed(1);
           unit = "mg/kg (Microbial)";
           break;
         case 'MAOM-N': 
@@ -196,8 +196,8 @@ class DataHotspotComponent extends CircleComponent
           unit = "mg/kg (Associated)";
           break;
         case 'Urease':
-          value = layer.nitrificationRate.toStringAsFixed(3); // Placeholder proxy
-          unit = "μmol/min/g";
+          value = (layer.nitrificationRate * 3600.0).toStringAsFixed(3);
+          unit = "mg N/kg/h";
           break;
         case 'Cellulase':
           value = (layer.particulateOrganicMatter * 0.05).toStringAsFixed(2);
@@ -263,13 +263,13 @@ class DataHotspotComponent extends CircleComponent
         case 'T': return ((layer.temperature - 273.15) / 40.0).clamp(0.0, 1.0);
         case 'W': return (layer.waterContent / (layer.porosity > 0 ? layer.porosity : 0.5)).clamp(0.0, 1.0);
         case 'pH': return ((layer.ph - 3.0) / 7.0).clamp(0.0, 1.0);
-        case 'O2': return (layer.oxygenContent / 1.0).clamp(0.0, 1.0);
+        case 'O2': return (layer.oxygenContent / 8.5).clamp(0.0, 1.0);
         case 'CEC': return (layer.cec / 50.0).clamp(0.0, 1.0);
         case 'NO3-' || 'NO₃⁻': return (layer.nitrateContent / 50.0).clamp(0.0, 1.0);
         case 'NH4+' || 'NH₄⁺': return (layer.ammoniumContent / 30.0).clamp(0.0, 1.0);
         case 'P': return (layer.phosphateContent / 20.0).clamp(0.0, 1.0);
         case 'K': return (layer.potassiumContent / 200.0).clamp(0.0, 1.0);
-        case 'MAOM-N': return (layer.maomNitrogen / 100.0).clamp(0.0, 1.0);
+        case 'MAOM-N': return (layer.maomNitrogen / 500.0).clamp(0.0, 1.0);
         case 'SOM': return (layer.organicMatterContent / 0.1).clamp(0.0, 1.0);
         default: return 0.5;
       }

@@ -125,22 +125,31 @@ class PlantBiomassSolver {
     double dt, {
     double? co2Concentration, // mol/m³
     double par = 500.0, // µmol m⁻² s⁻¹ (typical daytime average)
+    double? stomatalConductance,
+    double nutrientStress = 1.0,
+    double waterStress = 0.0,
+    double toxicityFactor = 1.0,
   }) {
     final double co2 =
         co2Concentration ?? SimulationConstants.atmCO2Default; // mol/m³
-    // Convert temperature to Kelvin
     final double tK = tCelsius + 273.15;
 
-    // Get temperature-adjusted parameters
-    final double vcmax = _temperatureResponseSimple(vcmax25, haVcmax, tK);
-    final double jmax = _temperatureResponsePeaked(
-      jmax25,
-      haJmax,
-      hdJmax,
-      dsJmax,
-      tK,
-    );
-    final double rd = _temperatureResponseSimple(rd25, haRd, tK);
+    // Nutrient, toxicity, and non-stomatal drought scaling of biochemical capacity
+    // (Flexas & Medrano 2002): severe wilting shuts down mesophyll carboxylation.
+    final double clampedWaterStress = waterStress.clamp(0.0, 1.0);
+    final double droughtBiochemFactor =
+        (1.0 - clampedWaterStress * clampedWaterStress).clamp(0.0, 1.0);
+    final double biochemCapacity =
+        (nutrientStress * toxicityFactor).clamp(0.1, 1.0) *
+        droughtBiochemFactor;
+    final double vcmax =
+        _temperatureResponseSimple(vcmax25, haVcmax, tK) * biochemCapacity;
+    final double jmax =
+        _temperatureResponsePeaked(jmax25, haJmax, hdJmax, dsJmax, tK) *
+        biochemCapacity;
+    final double rd =
+        _temperatureResponseSimple(rd25, haRd, tK) *
+        (0.25 + 0.75 * droughtBiochemFactor);
     final double kc = _temperatureResponseSimple(kc25, haKc, tK);
     final double ko = _temperatureResponseSimple(ko25, haKo, tK);
     final double gammastar = _temperatureResponseSimple(
@@ -149,47 +158,44 @@ class PlantBiomassSolver {
       tK,
     );
 
-    // Convert CO2 concentration to µmol mol⁻¹ (ppm)
-    // 0.017 mol/m³ at STP ≈ 415 ppm
-    final double ca = co2 * 1000000.0 / 41.0; // Approximate conversion
+    // Convert CO2 concentration to µmol mol⁻¹ (ppm); 0.017 mol/m³ at STP ≈ 415 ppm
+    final double ca = co2 * 1000000.0 / 41.0;
 
-    // Estimate internal CO2 (Ci) from stomatal conductance
-    // Ci/Ca ratio typically 0.7-0.8 for C3 plants under normal conditions
-    // Lower when stressed (stomata close)
-    final double ciCaRatio =
-        0.7 + 0.1 * (plant.stomatalConductance / 0.4).clamp(0.0, 1.0);
+    // Couple internal CO2 (Ci) to current-step stomatal conductance gs [mol H2O m⁻² s⁻¹].
+    // Cuticular water conductance (~0.015-0.02 mol/m²/s) does not admit CO2, so
+    // wilted leaves with closed stomata have zero stomatal CO2 uptake.
+    final double gs = (stomatalConductance ?? plant.stomatalConductance).clamp(
+      0.0,
+      1.0,
+    );
+    final double gsCo2 = clampedWaterStress >= 0.95
+        ? 0.0
+        : math.max(0.0, gs - 0.015 * clampedWaterStress);
+    final double gsNorm = (gsCo2 / 0.4).clamp(0.0, 1.0);
+    final double ciCaRatio = 0.25 + 0.55 * math.pow(gsNorm, 0.45);
     final double ci = ca * ciCaRatio;
 
-    // Calculate Rubisco-limited assimilation (Ac)
-    // Ac = Vcmax * (Ci - Γ*) / (Ci + Kc * (1 + Oi/Ko))
+    // Rubisco-limited (Ac) and RuBP-regeneration-limited (Aj) assimilation
     final double ac = vcmax * (ci - gammastar) / (ci + kc * (1.0 + oi / ko));
-
-    // Calculate electron transport rate (J)
-    // Using non-rectangular hyperbola
     final double j = _calculateJ(par, jmax);
-
-    // Calculate RuBP regeneration-limited assimilation (Aj)
-    // Aj = J * (Ci - Γ*) / (4 * Ci + 8 * Γ*)
     final double aj = j * (ci - gammastar) / (4.0 * ci + 8.0 * gammastar);
 
-    // Net assimilation is minimum of Ac and Aj, minus respiration
-    // An = min(Ac, Aj) - Rd
-    final double an = math.min(ac, aj) - rd;
+    // Biochemical daytime net assimilation (FvCB). Nighttime tissue respiration
+    // is handled solely by maintenanceResp below to avoid double-counting dark Rd.
+    final double anBiochem = par > 1.0 ? math.min(ac, aj) - rd : 0.0;
+    final double diffusiveLimit = (gsCo2 / 1.6) * math.max(0.0, ca - ci);
+    final double anLeaf = anBiochem > 0.0
+        ? math.min(anBiochem, diffusiveLimit)
+        : anBiochem;
 
-    // Apply stress factors (water stress already in stomatal conductance)
-    // Growth rate factor reduces assimilation partitioning to growth
-    final double effectiveAn = an * (actualGrowthRate * 1e6).clamp(0.1, 1.0);
+    // Beer-Lambert sunlit effective LAI accounts for canopy self-shading (k = 0.5)
+    final double effectiveLai = (1.0 - math.exp(-0.5 * plant.lai)) / 0.5;
 
-    // Convert An [µmol CO2 m⁻² s⁻¹] to biomass [mg]
-    // 1 µmol CO2 = 12 µg C = 12e-3 mg C
-    // Assume ~45% C in dry matter, so 1 mg C ≈ 2.2 mg dry matter
-    // Scale by LAI for canopy-level assimilation
-    final double assimilationRate = effectiveAn.clamp(
-      0.0,
-      50.0,
-    ); // µmol m⁻² s⁻¹
+    // Convert An [µmol CO2 m⁻² s⁻¹] to dry matter [mg]:
+    // 1 µmol CO2 = 12e-3 mg C; ~45% C in dry matter -> 2.2 mg dry matter / mg C
+    final double assimilationRate = anLeaf.clamp(-10.0, 50.0);
     final double carbonGain =
-        assimilationRate * 12e-3 * 2.2 * plant.lai * dt; // mg dry matter
+        assimilationRate * 12e-3 * 2.2 * effectiveLai * dt;
 
     // Maintenance respiration (Q10 = 2, ref 20°C = 293.15 K)
     final double q10Resp = BiophysicsUtils.q10Factor(tK);
@@ -202,18 +208,18 @@ class PlantBiomassSolver {
     // Net biomass change
     final double netGain = carbonGain - maintenanceResp;
 
-    // Partition to roots vs shoots
-    // Root fraction increases under stress
-    final double stressFactor = (1.0 - plant.waterStressIndex).clamp(0.3, 1.0);
-    final double rootAllocation =
-        0.25 + 0.15 * (1.0 - stressFactor); // 25-40% to roots
+    // Partition to roots vs shoots (root fraction increases under water/nutrient stress)
+    final double combinedStress = math
+        .max(waterStress, 1.0 - nutrientStress)
+        .clamp(0.0, 1.0);
+    final double rootAllocation = 0.25 + 0.20 * combinedStress; // 25-45% to roots
 
     final double newTotalBiomass = (plant.totalBiomass + netGain).clamp(
       10.0,
       1e9,
     );
     final double newRootBiomass = (plant.rootBiomass + netGain * rootAllocation)
-        .clamp(5.0, 1e8);
+        .clamp(5.0, newTotalBiomass * 0.8);
 
     return (newTotalBiomass, newRootBiomass);
   }

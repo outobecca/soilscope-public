@@ -36,8 +36,8 @@ void main() {
       // ModelParameterSet.currentVersion, update this pin and regenerate the
       // validation reference deliberately; do not edit it to silence a drift.
       expect(ModelParameterSet.current.id, 'soilscope-core');
-      expect(ModelParameterSet.current.version, 5);
-      expect(ModelParameterSet.current.fingerprint, '113669a6');
+      expect(ModelParameterSet.current.version, 7);
+      expect(ModelParameterSet.current.fingerprint, '8a614fda');
       expect(ModelParameterSet.current.parameters, isNotEmpty);
       expect(
         ModelParameterSet.current.parameters.values.every((v) => v.isFinite),

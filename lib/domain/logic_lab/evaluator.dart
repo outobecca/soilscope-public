@@ -1,4 +1,5 @@
 import 'dart:math';
+import '../../core/model_config.dart';
 import '../models/biophysical_state.dart';
 import '../models/soil_layer.dart';
 import 'models.dart';
@@ -91,7 +92,7 @@ class LogicEvaluator {
   /// - org_c: Orgaaninen hiili
   /// - pom: Partikkelimainen orgaaninen aines (POM)
   /// - maom: Mineraaleihin sitoutunut org. aines (MAOM)
-  /// - mic_bio: Mikrobinen biomassa (kg/m³)
+  /// - mic_bio: Mikrobinen biomassa (mg C/kg)
   ///
   /// **Kaasut:**
   /// - o2: Happipitoisuus (mol/m³)
@@ -160,9 +161,19 @@ class LogicEvaluator {
       case 'ph':
         return layer.ph;
       case 'redox_pe':
-        return layer.redoxPotential / 59.16; // mV → pe (25°C)
+        // Include temperature scaling: Eh [mV] = pe * 59.16 * (T / 298.15)
+        final tempScale = (layer.temperature / 298.15).clamp(0.5, 1.5);
+        return layer.redoxPotential / (59.16 * tempScale);
       case 'redox_eh':
         return layer.redoxPotential; // mV
+      case 'redox_ratio':
+        // Invert Nernst equation around standard O2/H2O pe0(pH 7) = 13.75, n = 4
+        // so the live Eh slider (including anaerobic Eh < 0 mV) round-trips
+        // accurately through the Redox(pe0, ratio, n) node.
+        final tempScale = (layer.temperature / 298.15).clamp(0.5, 1.5);
+        final peLive = layer.redoxPotential / (59.16 * tempScale);
+        final exponent = (4.0 * (13.75 - peLive)).clamp(-120.0, 120.0);
+        return pow(10.0, exponent).toDouble();
       case 'ec':
         return layer.ec;
       case 'cec':
@@ -180,7 +191,11 @@ class LogicEvaluator {
       case 'maom_n':
         return layer.maomNitrogen;
       case 'total_n':
-        return layer.nitrogenContent;
+        return layer.ammoniumContent +
+            layer.nitrateContent +
+            layer.organicNitrogen +
+            layer.microbialNitrogen +
+            layer.maomNitrogen;
 
       // === FOSFORI & KALIUM ===
       case 'p_sol':
@@ -217,6 +232,9 @@ class LogicEvaluator {
         return layer.co2Content;
       case 'co2_atm':
         return state.atmCO2;
+      case 'co2_ppm':
+        // Ideal gas conversion at ~20°C / 1 atm: 1 mol/m³ ≈ 24,390 ppm (41 mol air/m³).
+        return state.atmCO2 * 1e6 / 41.0;
 
       // === RAKENNE ===
       case 'clay':
@@ -250,15 +268,23 @@ class LogicEvaluator {
       case 'psi_leaf':
         return state.plant.psiLeaf;
       case 'n_uptake':
-        return state.plant.nitrogenUptake;
+        // Convert mg/s to mg/d (* 86,400) to match InputPalette unit label.
+        return state.plant.nitrogenUptake * 86400.0;
       case 'h2o_uptake':
-        return state.plant.waterUptake;
+        // Convert m/s to mm/d (* 86,400,000) to match InputPalette unit label.
+        return state.plant.waterUptake * 86400000.0;
+      case 'gs':
+        return state.plant.stomatalConductance;
       case 'height':
         return state.plant.height;
       case 'age':
         return state.plant.age;
 
       // === YMPÄRISTÖ ===
+      case 'solar':
+        return state.solarRadiation;
+      case 'par':
+        return state.par;
       case 'precip':
         return state.precipitation;
       case 'air_temp':
@@ -296,7 +322,7 @@ class LogicEvaluator {
     final effective = ((theta - thetaR) / span).clamp(1e-6, 1.0 - 1e-6);
     final n = layer.vgN <= 1.0 ? 1.01 : layer.vgN;
     final m = 1.0 - 1.0 / n;
-    final alphaPerCm = (layer.vgAlpha <= 0 ? 360.0 : layer.vgAlpha) / 100.0;
+    final alphaPerCm = (layer.vgAlpha <= 0 ? 3.6 : layer.vgAlpha) / 100.0;
     final term = pow(pow(effective, -1.0 / m) - 1.0, 1.0 / n).toDouble();
     return -(term / alphaPerCm);
   }
@@ -313,8 +339,10 @@ class LogicEvaluator {
     incoming.sort((a, b) => a.toPortIndex.compareTo(b.toPortIndex));
 
     for (final conn in incoming) {
-      final fromNode = nodes.firstWhere((n) => n.id == conn.fromNodeId);
-      values.add(fromNode.value);
+      final fromNode = nodes.where((n) => n.id == conn.fromNodeId).firstOrNull;
+      if (fromNode != null) {
+        values.add(fromNode.value);
+      }
     }
     return values;
   }
@@ -386,8 +414,12 @@ class LogicEvaluator {
         final vcmax = inputs[1]; // Maksimi karboksylaationopeus (µmol/m²/s)
         final kc = inputs[2]; // Michaelis-vakio CO₂:lle (µmol/mol)
         final o = inputs[3]; // Happipitoisuus (mmol/mol)
-        const gammaStar = 42.75; // CO₂ kompensaatiopiste (µmol/mol, 25°C)
-        const ko = 274.0; // Michaelis-vakio O₂:lle (mmol/mol)
+        final gammaStar = ModelConfig.of(
+          'plantBiomass.gammastar25',
+        ); // CO₂ kompensaatiopiste (µmol/mol, 25°C)
+        final ko = ModelConfig.of(
+          'plantBiomass.ko25',
+        ); // Michaelis-vakio O₂:lle (mmol/mol)
         final denominator = ci + kc * (1 + o / ko);
         if (denominator <= 0 || ci <= gammaStar) return 0.0;
         return vcmax * (ci - gammaStar) / denominator;
@@ -479,6 +511,7 @@ class LogicEvaluator {
       // Output passthrough
       case 'out':
       case 'output':
+      case 'set_irrigation':
         return inputs.isNotEmpty ? inputs[0] : 0.0;
 
       default:

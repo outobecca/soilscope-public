@@ -109,7 +109,7 @@ class AnalysisView extends ConsumerWidget {
         AnalyticsValueCard(
           label: l10n.microbialBiomass,
           value: layer.microbialBiomass,
-          unit: 'kg/m³',
+          unit: 'mg C/kg',
           compact: compact,
           formatter: (v) => v.toStringAsFixed(1),
         ),

@@ -66,6 +66,29 @@ class EventLogEntry {
         return l10n.insight_metabolicStress;
       case 'insight_tillageTradeoff':
         return l10n.insight_tillageTradeoff;
+      case 'event_coverCropPlanted':
+        return l10n.event_coverCropPlanted;
+      case 'event_coverCropRemoved':
+        return l10n.event_coverCropRemoved;
+      case 'event_heatWave':
+        return l10n.event_heatWave;
+      case 'event_flashFlood':
+        return l10n.event_flashFlood;
+      case 'event_soilTilled':
+        return l10n.event_soilTilled;
+      case 'event_irrigationApplied':
+        return l10n.event_irrigationApplied(params.isNotEmpty ? params[0] : '0');
+      case 'event_organicMatterAdded':
+        return l10n.event_organicMatterAdded;
+      case 'event_soilDrained':
+        return l10n.event_soilDrained;
+      case 'event_nutrientApplied':
+        return l10n.event_nutrientApplied(
+          params.isNotEmpty ? params[0] : '',
+          params.length > 1 ? params[1] : '',
+        );
+      case 'event_engineStartFailed':
+        return l10n.event_engineStartFailed;
       default:
         return key;
     }
@@ -74,40 +97,41 @@ class EventLogEntry {
 
 @riverpod
 class EventLog extends _$EventLog {
+  static const int maxEntries = 200;
+  final Map<String, double> _lastTimestampByKey = {};
+
   @override
-  List<EventLogEntry> build() => [];
+  List<EventLogEntry> build() {
+    _lastTimestampByKey.clear();
+    return [];
+  }
 
   void addEvent(String rawKey, double simulationTime) {
     final parts = rawKey.split('|');
     final key = parts[0];
     final params = parts.sublist(1);
+    final isUserAction = key.startsWith('event_');
 
-    if (state.isNotEmpty &&
-        state.first.key == key &&
-        state.first.timestamp == simulationTime) {
-      return;
-    }
-
-    final recentMatches = state.where((e) => e.key == key);
-    if (recentMatches.isNotEmpty) {
-      final lastTime = recentMatches.first.timestamp;
-      if (simulationTime - lastTime < 3600) {
+    if (!isUserAction) {
+      final lastTime = _lastTimestampByKey[key];
+      if (lastTime != null && (simulationTime - lastTime).abs() < 3600) {
         return;
       }
+      _lastTimestampByKey[key] = simulationTime;
     }
 
-    state = [
-      EventLogEntry(
-        key: key,
-        params: params,
-        timestamp: simulationTime,
-        realTime: DateTime.now(),
-      ),
-      ...state,
-    ];
+    final entry = EventLogEntry(
+      key: key,
+      params: params,
+      timestamp: simulationTime,
+      realTime: DateTime.now(),
+    );
+    final next = [entry, ...state];
+    state = next.length > maxEntries ? next.sublist(0, maxEntries) : next;
   }
 
   void clear() {
+    _lastTimestampByKey.clear();
     state = [];
   }
 }

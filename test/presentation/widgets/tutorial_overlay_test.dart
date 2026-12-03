@@ -10,6 +10,7 @@ import 'package:soilscope/l10n/app_localizations.dart';
 import 'package:soilscope/presentation/providers/tutorial_provider.dart';
 import 'package:soilscope/presentation/providers/ui_state_provider.dart';
 import 'package:soilscope/presentation/widgets/tutorial/quick_guide_dialog.dart';
+import 'package:soilscope/presentation/widgets/tutorial/spotlight_painter.dart';
 import 'package:soilscope/presentation/widgets/tutorial_overlay_widget.dart';
 import 'package:soilscope/domain/models/scenario.dart';
 
@@ -268,6 +269,201 @@ void main() {
       expect(find.textContaining('RHIZOSPHERE'), findsOneWidget);
       expect(find.text('Avaa Nanovision'), findsOneWidget);
       expect(find.text('Pikaopas'), findsOneWidget);
+    });
+
+    testWidgets('onboarding tour copy matches actual UI controls',
+        (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      WidgetRef? widgetRef;
+      await tester.pumpWidget(
+        buildTestWidget(onReady: (ref) {
+          widgetRef = ref;
+        }),
+      );
+      await tester.pump();
+
+      final notifier = widgetRef!.read(tutorialProvider.notifier);
+      notifier.startTutorial();
+      await tester.pump();
+
+      // Step 3 (index 2): Dashboard (☰) — must NOT claim Texture Triangle.
+      notifier.goToStep(2);
+      await tester.pump();
+      expect(find.text('Kojelauta (☰)'), findsOneWidget);
+      expect(find.textContaining('Maalajikolmio'), findsNothing);
+      expect(find.textContaining('Datanäkymä'), findsOneWidget);
+
+      // Step 4 (index 3): Controls (⚙) & Quick actions (⚡) — owns Texture Triangle.
+      notifier.goToStep(3);
+      await tester.pump();
+      expect(find.text('Ohjaimet (⚙) & Pikatoiminnot (⚡)'), findsOneWidget);
+      expect(find.textContaining('Maalajikolmio'), findsOneWidget);
+      expect(find.textContaining('Pikatoiminnot (⚡)'), findsWidgets);
+
+      // Step 5 (index 4): Playback, Speed (including 0.5x) & Timeline toggle.
+      notifier.goToStep(4);
+      await tester.pump();
+      expect(find.textContaining('0.5x'), findsOneWidget);
+      expect(find.textContaining('Aikajana-painikkeesta'), findsOneWidget);
+
+      // Step 6 (index 5): Microscope (🔬) & View modes under More actions (•••).
+      notifier.goToStep(5);
+      await tester.pump();
+      expect(find.text('Mikroskooppi (🔬) & Näkymätilat (•••)'), findsOneWidget);
+      expect(find.textContaining('Lisää toimintoja (•••) → Näkymä'), findsWidgets);
+    });
+
+    testWidgets(
+        'quickActions scenario step dismisses overlay and opens Quick actions sheet',
+        (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      WidgetRef? widgetRef;
+      await tester.pumpWidget(
+        buildTestWidget(onReady: (ref) {
+          widgetRef = ref;
+        }),
+      );
+      await tester.pump();
+
+      const step = ScenarioTutorialStep(
+        triggerTime: 15.0,
+        targetId: 'quickActions',
+        title: 'Maan kuohkeutus ja syväjuuriset kasvit',
+        description: 'Fallback description',
+      );
+      widgetRef!.read(activeTutorialStepProvider.notifier).setTutorialStep(step);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Pikatoiminnot (⚡)'), findsOneWidget);
+      expect(find.text('Avaa Pikatoiminnot'), findsOneWidget);
+
+      await tester.tap(find.text('Avaa Pikatoiminnot'));
+      await tester.pumpAndSettle();
+
+      // Overlay dismissed and Quick actions sheet opened to field interventions.
+      expect(widgetRef!.read(activeTutorialStepProvider), isNull);
+      expect(find.text('Muokkaus'), findsOneWidget);
+      expect(find.text('Kerääjäkasvi'), findsOneWidget);
+      expect(find.text('Salaojita maa'), findsOneWidget);
+    });
+
+    testWidgets(
+        'dashboard and controls scenario actions dismiss overlay before opening sidebars',
+        (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      WidgetRef? widgetRef;
+      await tester.pumpWidget(
+        buildTestWidget(onReady: (ref) {
+          widgetRef = ref;
+        }),
+      );
+      await tester.pump();
+
+      widgetRef!.read(activeTutorialStepProvider.notifier).setTutorialStep(
+            const ScenarioTutorialStep(
+              triggerTime: 0.0,
+              targetId: 'dashboard',
+              title: 'Vaarallinen nitraattipitoisuus',
+              description: 'Desc',
+            ),
+          );
+      await tester.pump();
+
+      await tester.tap(find.text('Avaa Kojelauta'));
+      await tester.pump();
+      expect(widgetRef!.read(activeTutorialStepProvider), isNull);
+      expect(widgetRef!.read(sidebarStateProvider).isLeftOpen, isTrue);
+
+      widgetRef!.read(activeTutorialStepProvider.notifier).setTutorialStep(
+            const ScenarioTutorialStep(
+              triggerTime: 0.0,
+              targetId: 'controls',
+              title: 'Säädä ilmakehää',
+              description: 'Desc',
+            ),
+          );
+      await tester.pump();
+
+      await tester.tap(find.text('Avaa Ohjaimet'));
+      await tester.pump();
+      expect(widgetRef!.read(activeTutorialStepProvider), isNull);
+      expect(widgetRef!.read(sidebarStateProvider).isRightOpen, isTrue);
+    });
+  });
+
+  group('SpotlightPainter geometry tests', () {
+    test('timeline, welcome, and canvas targets do not render a spotlight', () {
+      const size = Size(1280, 800);
+      for (final target in [
+        TutorialTargetArea.welcome,
+        TutorialTargetArea.canvas,
+        TutorialTargetArea.timeline,
+      ]) {
+        final painter = SpotlightPainter(
+          target: target,
+          animationProgress: 0.0,
+          isMobile: false,
+          useCompactTopBar: false,
+        );
+        expect(painter.getTargetRects(size), isEmpty);
+        expect(painter.getTargetRect(size), isNull);
+      }
+    });
+
+    test('controls target spotlights both top-right Controls and bottom Quick actions', () {
+      const size = Size(1280, 800);
+      final painter = SpotlightPainter(
+        target: TutorialTargetArea.controls,
+        animationProgress: 0.0,
+        isMobile: false,
+        useCompactTopBar: false,
+      );
+      final rects = painter.getTargetRects(size);
+      expect(rects, hasLength(2));
+      // First rect is top-right Controls button.
+      expect(rects[0].right, closeTo(size.width - 16, 1));
+      expect(rects[0].top, closeTo(24, 1));
+      // Second rect is bottom Quick actions bolt button (4th of 6).
+      expect(rects[1].center.dx, closeTo(size.width * 0.5 + 24, 1));
+      expect(rects[1].center.dy, closeTo(size.height - 44, 1));
+    });
+
+    test('observation spotlight matches actual bottom toolbar width', () {
+      const size = Size(1280, 800);
+      final painter = SpotlightPainter(
+        target: TutorialTargetArea.observation,
+        animationProgress: 0.0,
+        isMobile: false,
+        useCompactTopBar: false,
+      );
+      final rects = painter.getTargetRects(size);
+      expect(rects, hasLength(1));
+      expect(rects.first.width, lessThanOrEqualTo(312.0));
+      expect(rects.first.center.dx, closeTo(size.width * 0.5, 1));
+    });
+
+    test('dashboard spotlight respects compact top bar below 1000 px', () {
+      const tabletSize = Size(800, 900);
+      final compactPainter = SpotlightPainter(
+        target: TutorialTargetArea.dashboard,
+        animationProgress: 0.0,
+        isMobile: false,
+        useCompactTopBar: true,
+        topPadding: 20,
+      );
+      final rect = compactPainter.getTargetRect(tabletSize)!;
+      expect(rect.width, 48.0);
+      expect(rect.top, 44.0);
     });
   });
 }

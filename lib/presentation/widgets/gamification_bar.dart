@@ -379,7 +379,7 @@ class _GamificationUIState {
     if (state.plants.isNotEmpty) {
       final p = state.plants.first;
       final rwc = p.relativeWaterContent.clamp(0.0, 1.0);
-      final turgor = p.turgorPressure.clamp(0.0, 1.0);
+      final turgor = (p.turgorPressure / 0.8).clamp(0.0, 1.0);
       plantHealth = ((rwc * 0.6 + turgor * 0.4) * 100.0).clamp(0.0, 100.0);
     }
 
@@ -431,7 +431,7 @@ class _GamificationUIState {
           100.0,
         );
       }
-      microbeFlux = (topsoil.microbialBiomass * 1.5).clamp(0.0, 100.0);
+      microbeFlux = (topsoil.microbialBiomass / 500.0 * 100.0).clamp(0.0, 100.0);
     }
 
     final soilColor = soilHealth > 70
@@ -792,12 +792,16 @@ class XpLevelPanelWidget extends StatelessWidget {
         return l10n.objectiveProduceBiomass;
       case 'clay_health':
         return l10n.objectiveRestoreHealth;
+      case 'leach_protect':
       case 'leaching_prevention':
         return l10n.objectivePreventLeaching;
+      case 'leach_yield':
       case 'yield_target':
         return l10n.objectiveReachYield;
+      case 'lock_carbon':
       case 'nitrogen_unlock':
         return l10n.objectiveUnlockNitrogen;
+      case 'lock_growth':
       case 'crop_vitality':
         return l10n.objectiveCropVitality;
       case 'wet_yield':

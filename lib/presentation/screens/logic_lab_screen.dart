@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Simulation;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/model_config.dart';
 import '../../l10n/app_localizations.dart';
 import '../../domain/logic_lab/models.dart';
 import '../../domain/logic_lab/evaluator.dart';
@@ -211,7 +212,13 @@ class _LogicLabScreenState extends ConsumerState<LogicLabScreen> {
 
   /// The single explicit side effect of the written graph.
   void _applyOutputsToSimulation() {
-    final outputs = _graph.nodes.where(
+    final simState = ref.read(displayedSimulationStateProvider);
+    final evaluated = LogicEvaluator.evaluate(
+      _graph,
+      simState,
+      layerId: _targetLayerId(simState),
+    );
+    final outputs = evaluated.nodes.where(
       (n) => n.type == NodeType.output && n.operation == 'set_irrigation',
     );
     if (outputs.isNotEmpty) _editedSimulation = true;
@@ -415,7 +422,7 @@ class _LogicLabScreenState extends ConsumerState<LogicLabScreen> {
       'θs': fixed(layer?.porosity ?? 0, 3),
       'pH': fixed(layer?.ph ?? 0, 2),
       'Eh': '${fixed(layer?.redoxPotential ?? 0, 0)} mV',
-      'O₂': '${fixed(layer?.oxygenContent ?? 0, 1)} mg/L',
+      'O₂': '${fixed(layer?.oxygenContent ?? 0, 2)} mol/m³',
       'Temp': '${fixed((layer?.temperature ?? 273.15) - 273.15, 1)} °C',
       'NH₄⁺': '${fixed(layer?.ammoniumContent ?? 0, 1)} mg/kg',
       'NO₃⁻': '${fixed(layer?.nitrateContent ?? 0, 1)} mg/kg',

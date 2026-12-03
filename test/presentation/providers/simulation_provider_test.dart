@@ -11,6 +11,7 @@ import 'package:soilscope/domain/models/soil_layer.dart';
 import 'package:soilscope/domain/models/soil_profile.dart';
 import 'package:soilscope/domain/services/simulation_persistence.dart';
 import 'package:soilscope/domain/solvers/mycorrhiza_solver.dart';
+import 'package:soilscope/domain/solvers/simulation_engine.dart';
 import 'package:soilscope/presentation/providers/simulation_provider.dart';
 import 'package:soilscope/presentation/providers/simulation_session_provider.dart';
 import 'package:soilscope/presentation/providers/ui_state_provider.dart';
@@ -286,8 +287,8 @@ void main() {
         final history = container.read(simulationProvider).history;
         expect(history, hasLength(13));
         expect(history.first.timeElapsed, 0);
-        expect(history[1].timeElapsed, closeTo(3600, 1));
-        for (var i = 2; i < history.length; i++) {
+        expect(history.last.timeElapsed, closeTo(3 * 86400, 1));
+        for (var i = 1; i < history.length; i++) {
           expect(
             history[i].timeElapsed - history[i - 1].timeElapsed,
             closeTo(21600, 1),
@@ -305,7 +306,7 @@ void main() {
             CultivationEvent(
               executionTime: 0,
               type: 'water',
-              amount: 0.001,
+              amount: 15.0,
               layerId: 'A1',
             ),
           ],
@@ -424,6 +425,7 @@ void main() {
         final displayed = container.read(displayedSimulationStateProvider);
         expect(displayed.timeElapsed, closeTo(target, 1));
         expect(displayed.profile.id, 'displayed');
+        expect(displayed.isRunning, isFalse);
         expect(
           displayed.history,
           hasLength(history.length),
@@ -524,6 +526,92 @@ void main() {
       expect(decoded.mycorrhizaState?.rootColonization, 0.4);
       expect(decoded.mycorrhizaState?.fungalBiomass, 12.5);
       expect(decoded.mycorrhizaState?.layerHyphalDensities, [1.0, 2.0]);
+    });
+  });
+
+  group('weather data and autoWeather', () {
+    test('loadScenario applies weatherData and exportCurrentState preserves it', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(simulationProvider.notifier);
+
+      final wetScenario = _scenario('wet-weather').copyWith(
+        weatherData: const {'precip': 25.0, 'temp': 298.15, 'rh': 0.82},
+      );
+      notifier.loadScenario(wetScenario);
+
+      final loaded = container.read(simulationProvider);
+      expect(loaded.precipitation, 25.0);
+      expect(loaded.airTemperature, 298.15);
+      expect(loaded.relativeHumidity, 0.82);
+
+      final exported = notifier.exportCurrentState('Export', 'Desc');
+      expect(exported.weatherData['precip'], 25.0);
+      expect(exported.weatherData['temp'], 298.15);
+      expect(exported.weatherData['rh'], 0.82);
+    });
+
+    test('SimulationEngine applies mm/h precipitation across all substeps and supports deterministic autoWeather', () {
+      final base = BiophysicalState(
+        profile: _profile('rain'),
+        plants: const [],
+        timeElapsed: 0,
+        precipitation: 18.0,
+      );
+      final afterHour = SimulationEngine.tick(base, 3600.0);
+      expect(afterHour.precipitation, 18.0);
+      expect(
+        afterHour.profile.layers.first.waterContent,
+        greaterThan(base.profile.layers.first.waterContent),
+      );
+
+      final autoBase = base.copyWith(
+        precipitation: 0.0,
+        autoWeather: true,
+        timeElapsed: 32 * 3600.0, // inside synoptic shower window (30..36h)
+      );
+      final autoRunA = SimulationEngine.tick(autoBase, 600.0);
+      final autoRunB = SimulationEngine.tick(autoBase, 600.0);
+      expect(autoRunA.airTemperature, autoRunB.airTemperature);
+      expect(autoRunA.relativeHumidity, autoRunB.relativeHumidity);
+      expect(autoRunA.precipitation, greaterThan(0.0));
+      expect(autoRunA.precipitation, autoRunB.precipitation);
+    });
+    test('loadLastState clears persisted isRunning so start() resumes isolates', () async {
+      final savedRunning = BiophysicalState(
+        profile: _profile('saved-running'),
+        plants: const [],
+        timeElapsed: 120.0,
+        isRunning: true,
+        isInitializing: false,
+      );
+      await SimulationPersistence().save(savedRunning);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(simulationProvider.notifier);
+
+      expect(await notifier.loadLastState(), isTrue);
+      final restored = container.read(simulationProvider);
+      expect(restored.isRunning, isFalse);
+      expect(restored.isInitializing, isFalse);
+      expect(restored.profile.layers.first.labileCarbon, closeTo(0.5, 1e-9));
+    });
+
+    test('loadScenario preserves POM across Tick 1 and enables natural diurnal solar', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final notifier = container.read(simulationProvider.notifier);
+
+      notifier.loadScenario(_scenario('diurnal'));
+      final loaded = container.read(simulationProvider);
+      expect(loaded.solarRadiationOverride, isNull);
+      expect(loaded.solarRadiation, greaterThan(400.0));
+
+      final afterTick = SimulationEngine.tick(loaded, 2.0);
+      expect(afterTick.profile.layers.first.particulateOrganicMatter, greaterThan(0.45));
+      expect(afterTick.profile.layers.first.labileCarbon, greaterThan(0.45));
+      expect(afterTick.profile.layers.first.stableCarbon, greaterThan(9.5));
     });
   });
 }

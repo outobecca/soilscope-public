@@ -41,7 +41,7 @@ final class SimulationSessionProvider
   }
 }
 
-String _$simulationSessionHash() => r'93cc8bff6c37e81fed9c54ebec9a59c95522fe6c';
+String _$simulationSessionHash() => r'9b8328ff6d68b2f9afcab390407c675175af078c';
 
 abstract class _$SimulationSession extends $Notifier<SimulationSessionState> {
   SimulationSessionState build();

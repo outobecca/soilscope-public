@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../../core/model_config.dart';
 import '../models/biophysical_state.dart';
 import '../models/soil_layer.dart';
 import '../models/simulation_plot.dart';
@@ -15,19 +16,26 @@ class SimulationActions {
     // Typically tillage affects top 20-30cm (top 1-2 layers)
     for (int i = 0; i < math.min(2, layers.length); i++) {
       final l = layers[i];
+      final double newPorosity = (l.porosity * 1.1).clamp(0.3, 0.6);
+      final double newBulkDensity = (l.bulkDensity * 0.9).clamp(1000.0, 2200.0);
 
       // Tillage effects:
       // 1. Aeration (Oxygen increase)
-      // 2. Porosity increase (temporary)
-      // 3. Bulk density decrease
-      // 4. Aggregate stability decrease (long term)
-
+      // 2. Porosity & macropore conductivity increase (fracturing plow pan)
+      // 3. Bulk density decrease (clamped to physical agricultural soil range)
+      // 4. Aggregate stability decrease & episodic disturbance pulse (recovers
+      //    biologically over ~20 days when isCultivated is false)
+      final double newKsat = (l.kSat * 3.0).clamp(1.0e-9, 1.0e-3);
       layers[i] = l.copyWith(
         oxygenContent: math.min(10.0, l.oxygenContent * 1.5),
-        porosity: (l.porosity * 1.1).clamp(0.3, 0.6),
-        bulkDensity: l.bulkDensity * 0.9,
+        porosity: newPorosity,
+        waterContent: math.min(l.waterContent, newPorosity),
+        bulkDensity: newBulkDensity,
+        kSat: newKsat,
         aggregateStability: math.max(0.1, l.aggregateStability * 0.95),
         redoxPotential: math.min(600.0, l.redoxPotential + 50.0),
+        isCultivated: false,
+        cultivationDisturbance: 1.0,
       );
     }
 
@@ -105,11 +113,21 @@ class SimulationActions {
 
     final layers = List<SoilLayer>.from(state.profile.layers);
     final top = layers.first;
+    final double basePom = top.particulateOrganicMatter > 0.0
+        ? top.particulateOrganicMatter
+        : top.labileCarbon;
+    final double newPom = (basePom + 5.0).clamp(
+      0.0,
+      ModelConfig.of('particulateOrganicMatterMax'),
+    );
     layers[0] = top.copyWith(
-      labileCarbon: top.labileCarbon + 5.0,
-      particulateOrganicMatter: top.particulateOrganicMatter + 5.0,
-      organicCarbon: top.organicCarbon + 5.0,
-      microbialBiomass: top.microbialBiomass + 10.0,
+      labileCarbon: newPom,
+      particulateOrganicMatter: newPom,
+      organicCarbon: newPom + top.mineralAssociatedOrganicMatter,
+      microbialBiomass: (top.microbialBiomass + 10.0).clamp(
+        ModelConfig.of('microbialBiomassMin'),
+        ModelConfig.of('microbialBiomassMax'),
+      ),
       aggregateStability: math.min(1.0, top.aggregateStability + 0.05),
     );
     return state.copyWith(profile: state.profile.copyWith(layers: layers));
@@ -142,79 +160,131 @@ class SimulationActions {
     String symbol,
     double amount,
   ) {
+    if (!amount.isFinite || amount <= 0) return state;
+
     final layers = List<SoilLayer>.from(state.profile.layers);
     final index = layers.indexWhere((l) => l.id == layerId);
 
     if (index != -1) {
       final l = layers[index];
+      SoilLayer updated = l;
       switch (symbol) {
         case 'N':
-          layers[index] = l.copyWith(nitrateContent: l.nitrateContent + amount);
+          final newNo3 = (l.nitrateContent + amount).clamp(
+            0.0,
+            ModelConfig.of('nitrateMax'),
+          );
+          updated = l.copyWith(
+            nitrateContent: newNo3,
+            nitrogenContent: newNo3 + l.ammoniumContent,
+          );
           break;
         case 'P':
-          layers[index] = l.copyWith(
-            phosphateContent: l.phosphateContent + amount,
+          updated = l.copyWith(
+            phosphateContent: (l.phosphateContent + amount).clamp(
+              0.0,
+              ModelConfig.of('phosphateMax'),
+            ),
           );
           break;
         case 'K':
-          layers[index] = l.copyWith(
-            potassiumContent: l.potassiumContent + amount,
+          updated = l.copyWith(
+            potassiumContent: (l.potassiumContent + amount).clamp(
+              0.0,
+              ModelConfig.of('potassiumMax'),
+            ),
           );
           break;
         case 'Ca':
-          layers[index] = l.copyWith(
-            solutionCalcium: l.solutionCalcium + amount,
+          updated = l.copyWith(
+            solutionCalcium: (l.solutionCalcium + amount).clamp(
+              0.0,
+              ModelConfig.of('solutionCalciumMax'),
+            ),
           );
           break;
         case 'Mg':
-          layers[index] = l.copyWith(
-            solutionMagnesium: l.solutionMagnesium + amount,
+          updated = l.copyWith(
+            solutionMagnesium: (l.solutionMagnesium + amount).clamp(
+              0.0,
+              ModelConfig.of('solutionMagnesiumMax'),
+            ),
           );
           break;
+        case 'C':
         case 'C-lab':
-          layers[index] = l.copyWith(
-            labileCarbon: l.labileCarbon + amount,
-            organicCarbon: l.organicCarbon + amount,
+          final basePom = l.particulateOrganicMatter > 0.0
+              ? l.particulateOrganicMatter
+              : l.labileCarbon;
+          final newPom = (basePom + amount).clamp(
+            0.0,
+            ModelConfig.of('particulateOrganicMatterMax'),
+          );
+          updated = l.copyWith(
+            labileCarbon: newPom,
+            particulateOrganicMatter: newPom,
+            organicCarbon: newPom + l.mineralAssociatedOrganicMatter,
           );
           break;
         case 'C-sta':
-          layers[index] = l.copyWith(
-            stableCarbon: l.stableCarbon + amount,
-            organicCarbon: l.organicCarbon + amount,
+          final baseMaom = l.mineralAssociatedOrganicMatter > 0.0
+              ? l.mineralAssociatedOrganicMatter
+              : l.stableCarbon;
+          final newMaom = (baseMaom + amount).clamp(
+            0.0,
+            ModelConfig.of('organicMatterMax'),
+          );
+          updated = l.copyWith(
+            stableCarbon: newMaom,
+            mineralAssociatedOrganicMatter: newMaom,
+            organicCarbon: l.particulateOrganicMatter + newMaom,
           );
           break;
+        default:
+          // Support all micronutrients and periodic-table trace elements.
+          if (symbol.isNotEmpty) {
+            final nextTrace = Map<String, double>.from(l.traceElements);
+            final currentVal = nextTrace[symbol] ?? 0.0;
+            nextTrace[symbol] = (currentVal + amount).clamp(0.0, 500.0);
+            updated = l.copyWith(traceElements: nextTrace);
+          }
+          break;
       }
+      layers[index] = updated.copyWith(ec: updated.calculatedEC);
     }
 
     return state.copyWith(profile: state.profile.copyWith(layers: layers));
   }
 
-  /// Updates Weather (Sää) and recalculates dependent variables.
+  /// Updates Weather (Sää) and switches off autoWeather so manual overrides persist.
   static BiophysicalState updateWeather(
     BiophysicalState state,
     double temperature,
     double humidity,
   ) {
     return state.copyWith(
-      airTemperature: temperature,
-      relativeHumidity: humidity,
+      airTemperature: temperature.clamp(253.15, 333.15),
+      relativeHumidity: humidity.clamp(0.05, 1.0),
+      autoWeather: false,
     );
   }
 
-  /// Triggers a Heat Wave event.
+  /// Triggers a Heat Wave event and switches off autoWeather so it is not overwritten.
   static BiophysicalState triggerHeatWave(BiophysicalState state) {
     return state.copyWith(
-      airTemperature: state.airTemperature + 10.0,
+      airTemperature: (state.airTemperature + 10.0).clamp(253.15, 333.15),
       relativeHumidity: math.max(0.1, state.relativeHumidity - 0.2),
       precipitation: 0.0,
+      autoWeather: false,
     );
   }
 
-  /// Triggers a Flash Flood event.
+  /// Triggers a Flash Flood event (50 mm/h heavy rain) and switches off autoWeather.
   static BiophysicalState triggerFlashFlood(BiophysicalState state) {
     return state.copyWith(
-      precipitation: 0.005, // Heavy rain
+      precipitation: 50.0, // Heavy rain [mm/h]
       relativeHumidity: 0.95,
+      autoWeather: false,
     );
   }
 
@@ -228,16 +298,27 @@ class SimulationActions {
       for (int i = 0; i < layers.length; i++) {
         final l = layers[i];
         final isTopLayer = i == 0;
+        final double basePom = l.particulateOrganicMatter > 0.0
+            ? l.particulateOrganicMatter
+            : l.labileCarbon;
+        final double newPom = isTopLayer
+            ? (basePom + 0.1).clamp(
+                0.0,
+                ModelConfig.of('particulateOrganicMatterMax'),
+              )
+            : basePom;
 
         layers[i] = l.copyWith(
           aggregateStability: math.min(1.0, l.aggregateStability * 1.05),
           // Living roots and residues increase microbial and organic pools
-          microbialBiomass: isTopLayer
-              ? l.microbialBiomass + 2.0
-              : l.microbialBiomass + 0.5,
-          particulateOrganicMatter: isTopLayer
-              ? l.particulateOrganicMatter + 0.1
-              : l.particulateOrganicMatter,
+          microbialBiomass:
+              (l.microbialBiomass + (isTopLayer ? 2.0 : 0.5)).clamp(
+                ModelConfig.of('microbialBiomassMin'),
+                ModelConfig.of('microbialBiomassMax'),
+              ),
+          particulateOrganicMatter: newPom,
+          labileCarbon: newPom,
+          organicCarbon: newPom + l.mineralAssociatedOrganicMatter,
         );
       }
       return newState.copyWith(

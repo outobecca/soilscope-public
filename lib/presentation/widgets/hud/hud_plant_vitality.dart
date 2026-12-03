@@ -20,21 +20,27 @@ class _HUDPlantVitality extends ConsumerWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Icon(Icons.grass, size: 14, color: Colors.green.shade600),
-                const SizedBox(width: 4),
-                Text(
-                  l10n.plantTitle.toUpperCase(),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.bold,
+            Expanded(
+              child: Row(
+                children: [
+                  Icon(Icons.grass, size: 14, color: Colors.green.shade600),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      l10n.plantTitle.toUpperCase(),
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurface,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+            const SizedBox(width: 6),
             Text(
-              '${(plant.turgorPressure * 100).toStringAsFixed(1)}%',
+              '${(plant.turgorPressure / 0.8 * 100.0).clamp(0.0, 100.0).toStringAsFixed(1)}%',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface,
                 fontWeight: FontWeight.bold,
@@ -84,8 +90,10 @@ class _HUDZoomIndicator extends ConsumerWidget {
     final timeElapsed = ref.watch(
       displayedSimulationStateProvider.select((s) => s.timeElapsed),
     );
-    final hours = (timeElapsed % 86400 / 3600).floor();
-    final isDay = hours > 6 && hours < 18;
+    final solarRadiation = ref.watch(
+      displayedSimulationStateProvider.select((s) => s.solarRadiation),
+    );
+    final isDay = solarRadiation > 10.0;
     final int day = (timeElapsed / 86400).floor() + 1;
     final l10n = AppLocalizations.of(context)!;
 

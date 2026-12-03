@@ -36,8 +36,12 @@ SoilLayer _layer({
     fungalHyphaeDensity: 20,
     necromass: 100,
     organicCarbon: organicCarbon,
-    particulateOrganicMatter: 10,
-    mineralAssociatedOrganicMatter: 10,
+    particulateOrganicMatter: organicCarbon >= 10 ? 10 : organicCarbon,
+    labileCarbon: organicCarbon >= 10 ? 10 : organicCarbon,
+    mineralAssociatedOrganicMatter: organicCarbon >= 10
+        ? organicCarbon - 10
+        : 0,
+    stableCarbon: organicCarbon >= 10 ? organicCarbon - 10 : 0,
     nitrogenContent: 1000,
     aggregateStability: 0.5,
   );
@@ -104,7 +108,7 @@ void main() {
     final top = after.profile.layers.first;
 
     expect(top.organicCarbon, 55);
-    expect(top.labileCarbon, 5);
+    expect(top.labileCarbon, 15);
     expect(top.particulateOrganicMatter, 15);
     expect(top.microbialBiomass, 210);
     expect(top.aggregateStability, closeTo(0.55, 0.0001));

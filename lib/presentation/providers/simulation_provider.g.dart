@@ -68,7 +68,7 @@ final class SimulationProvider
   }
 }
 
-String _$simulationHash() => r'576b753134c52a5c4eeef8677170bf0907d5f64d';
+String _$simulationHash() => r'b6558940167a955b9a46b52245e0647aa0b78f2d';
 
 /// Owns the simulation's Riverpod-facing concerns: engine lifecycle, tick
 /// merging, session persistence, timeline entry points and the public
@@ -143,4 +143,4 @@ final class DisplayedSimulationStateProvider
 }
 
 String _$displayedSimulationStateHash() =>
-    r'ef90f186d434bcb463024f3e967fb631e7295a36';
+    r'd30963cef478318839083c0b478f29088714d16e';

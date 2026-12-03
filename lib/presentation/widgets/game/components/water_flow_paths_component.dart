@@ -10,7 +10,9 @@ import '../../../../domain/models/plant.dart';
 import '../../../../l10n/app_localizations.dart';
 
 import 'animated_earthworm_component.dart';
+import 'biological_entities_component.dart';
 import 'scene_coordinate_mapper.dart';
+import 'simulation_animation_layer_component.dart';
 
 /// Draws water uptake flow paths (roots -> stem) and macropore bypass flow.
 ///
@@ -52,49 +54,66 @@ class WaterFlowPathsComponent extends Component
     final soilHeight = game.soilColumnHeight;
 
     // --- 1. XYLEM UPTAKE (Roots -> Stem) for all plants ---
-    // Visualizes suction-driven mass flow from soil solution to xylem.
-    final flowColor = const Color(
-      0xFF38BDF8,
-    ).withValues(alpha: (_isHovered || _isPinned) ? 0.6 : 0.3);
+    // Visualizes suction-driven mass flow scaled by actualTranspiration.
+    final maxTransp = state.plants.fold<double>(
+      0.0,
+      (m, p) => math.max(m, math.max(p.actualTranspiration, p.waterUptake)),
+    );
+    final transpFactor = (maxTransp * 3.6e6 / 0.5).clamp(0.0, 1.0);
+    final flowAlpha = (_isHovered || _isPinned)
+        ? 0.6
+        : (0.08 + 0.42 * transpFactor);
+    final flowColor = const Color(0xFF38BDF8).withValues(alpha: flowAlpha);
+    final flowSpeed = 12.0 + 55.0 * transpFactor;
 
     final soilX = game.soilLeftX;
 
-    for (final plant in state.plants) {
-      final plantBase = SceneCoordinateMapper.mapShootPosition(worldWidth, surfaceY);
-      plantBase.x += soilX;
-      final tips = plant.rootSystem.where((n) => n.isTip).toList();
+    if (maxTransp > 1e-11 || _isHovered || _isPinned) {
+      for (final plant in state.plants) {
+        final plantBase = SceneCoordinateMapper.mapShootPosition(worldWidth, surfaceY);
+        plantBase.x += soilX;
+        final tips = plant.rootSystem.where((n) => n.isTip).toList();
 
-      for (final tip in tips) {
-        final List<Offset> points = [];
-        RootNode? current = tip;
+        for (final tip in tips) {
+          final List<Offset> points = [];
+          RootNode? current = tip;
 
-        // Trace hydraulic path back to base
-        while (current != null) {
-          points.add(
-            Offset(
-              SceneCoordinateMapper.mapRootX(current.x, worldWidth) + soilX,
-              SceneCoordinateMapper.mapRootY(current.z, surfaceY, soilHeight),
-            ),
-          );
-          if (current.parentIndex != null && current.parentIndex! < plant.rootSystem.length) {
-            current = plant.rootSystem[current.parentIndex!];
-          } else {
-            current = null;
+          // Trace hydraulic path back to base
+          while (current != null) {
+            points.add(
+              Offset(
+                SceneCoordinateMapper.mapRootX(current.x, worldWidth) + soilX,
+                SceneCoordinateMapper.mapRootY(current.z, surfaceY, soilHeight),
+              ),
+            );
+            if (current.parentIndex != null && current.parentIndex! < plant.rootSystem.length) {
+              current = plant.rootSystem[current.parentIndex!];
+            } else {
+              current = null;
+            }
+          }
+          points.add(plantBase.toOffset());
+
+          if (points.length >= 2) {
+            _collectCurvedFlowPath(points, time, zoom, flowSpeed: flowSpeed);
           }
         }
-        points.add(plantBase.toOffset());
-
-        if (points.length >= 2) {
-          _collectCurvedFlowPath(points, time, zoom);
-        }
       }
+      _drawFlowDroplets(canvas, zoom, flowColor);
     }
-    _drawFlowDroplets(canvas, zoom, flowColor);
 
     // --- 2. MACROPORE BYPASS FLOW (Worm burrows) ---
     // High-speed infiltration through large structural voids during rain.
     if (state.precipitation > 0) {
-      final worms = game.world.children.query<AnimatedEarthwormComponent>();
+      final animLayer = game.world.children
+          .whereType<SimulationAnimationLayerComponent>()
+          .firstOrNull;
+      final biologicalEntities = animLayer?.children
+          .whereType<BiologicalEntitiesComponent>()
+          .firstOrNull;
+      final worms =
+          biologicalEntities?.children.whereType<AnimatedEarthwormComponent>() ??
+          const <AnimatedEarthwormComponent>[];
       final bypassPaint = Paint()
         ..color = const Color(0xFF60A5FA).withValues(alpha: 0.4)
         ..strokeWidth = 2.5 / zoom
@@ -119,8 +138,9 @@ class WaterFlowPathsComponent extends Component
   void _collectCurvedFlowPath(
     List<Offset> points,
     double time,
-    double zoom,
-  ) {
+    double zoom, {
+    double flowSpeed = 45.0,
+  }) {
     final path = Path();
     path.moveTo(points.first.dx, points.first.dy);
 
@@ -141,7 +161,7 @@ class WaterFlowPathsComponent extends Component
 
     for (final metric in metrics) {
       // Offset depends on direction. Roots -> Stem is "forward" along points list
-      double currentDist = (time * 45.0) % (dashLen + dashGap);
+      double currentDist = (time * flowSpeed) % (dashLen + dashGap);
       currentDist -= (dashLen + dashGap);
 
       while (currentDist < metric.length) {
@@ -318,6 +338,12 @@ class WaterFlowPathsComponent extends Component
 
   void _showFlowInfo({bool pinned = false}) {
     final l = AppLocalizations.of(game.buildContext!)!;
+    final state = game.displayedState;
+    final plant = state.plants.isNotEmpty ? state.plants.first : state.plant;
+    final topLayer = state.profile.layers.isNotEmpty
+        ? state.profile.layers.first
+        : null;
+    final transpMmH = plant.actualTranspiration * 3.6e6;
     final anchorWorld = Vector2(
       game.soilLeftX + SoilScopeGame.soilColumnWidth / 2,
       game.soilSurfaceY + 120.0,
@@ -328,10 +354,11 @@ class WaterFlowPathsComponent extends Component
         title: l.waterFlux.toUpperCase(),
         description: l.waterFluxDesc,
         stats: {
+          l.fluxLabel: '${transpMmH.toStringAsFixed(2)} mm/h',
+          'Ψ_leaf': '${plant.psiLeaf.toStringAsFixed(2)} MPa',
+          if (topLayer != null)
+            'θ': '${(topLayer.waterContent * 100).toStringAsFixed(1)}%',
           l.type: l.convectiveFlow,
-          l.potential: l.negativeSuction,
-          l.simulationStatus: l.activeInfiltration,
-          "Coupling": "SPAC-enabled",
         },
         isPinned: pinned,
         sourceId: 'water-flow-paths',

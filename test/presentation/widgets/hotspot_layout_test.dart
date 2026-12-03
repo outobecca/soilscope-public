@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:soilscope/core/nitrogen_forms.dart';
+import 'package:soilscope/domain/models/plant.dart';
 import 'package:soilscope/domain/models/scenario.dart';
 import 'package:soilscope/domain/models/soil_layer.dart';
 import 'package:soilscope/domain/models/soil_profile.dart';
@@ -13,6 +14,7 @@ import 'package:soilscope/presentation/providers/scenarios_provider.dart';
 import 'package:soilscope/presentation/providers/simulation_provider.dart';
 import 'package:soilscope/presentation/providers/ui_state_provider.dart';
 import 'package:soilscope/presentation/widgets/game/components/animated_microbe_component.dart';
+import 'package:soilscope/presentation/widgets/game/components/biochemical_dynamics_component.dart';
 import 'package:soilscope/presentation/widgets/game/components/expandable_hotspot_node.dart';
 import 'package:soilscope/presentation/widgets/game/components/process_label_component.dart';
 import 'package:soilscope/presentation/widgets/game/components/rhizosphere_hotspot_component.dart';
@@ -243,6 +245,48 @@ void main() {
       ProcessLabel.isNitrogenProcess(ProcessMarkerType.adsorption),
       isFalse,
     );
+  });
+
+  test('photosynthesis badge originates on plant leaves rather than empty sky', () {
+    final plant = Plant(
+      id: 'p1',
+      species: 'Wheat',
+      age: 10.0,
+      height: 0.4,
+      lai: 1.2,
+      totalBiomass: 80.0,
+      waterUptake: 1.0,
+      nitrogenUptake: 0.5,
+      turgorPressure: 0.85,
+      rootSystem: const [],
+    );
+    const collarX = 400.0;
+    const collarY = 500.0;
+    final visualHeight = SceneCoordinateMapper.plantVisualHeight(plant);
+
+    final rightLeaf = BiochemicalDynamicsComponent.leafBadgeOrigin(
+      plant: plant,
+      collarX: collarX,
+      collarY: collarY,
+      side: 1.0,
+      leafT: 0.65,
+      spreadFactor: 0.85,
+    );
+    final leftLeaf = BiochemicalDynamicsComponent.leafBadgeOrigin(
+      plant: plant,
+      collarX: collarX,
+      collarY: collarY,
+      side: -1.0,
+      leafT: 0.65,
+      spreadFactor: 0.85,
+    );
+
+    // Must sit within the canopy blade span (~15..45 px from stem), not +165 px.
+    expect((rightLeaf.x - collarX).abs(), inInclusiveRange(8.0, 45.0));
+    expect((leftLeaf.x - collarX).abs(), inInclusiveRange(8.0, 45.0));
+    expect(rightLeaf.x, greaterThan(collarX));
+    expect(leftLeaf.x, lessThan(collarX));
+    expect(rightLeaf.y, closeTo(collarY - visualHeight * 0.65, 1e-6));
   });
 }
 

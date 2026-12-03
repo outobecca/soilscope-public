@@ -156,6 +156,10 @@ void main() {
       previousFrame = current;
       return same;
     }, attempts: 30);
+    // Let the 200 ms VisualStateInterpolator finish settling any final
+    // pre-stop snapshot so live soil/water-table visuals are identical in both
+    // captures.
+    await tester.pump(const Duration(milliseconds: 250));
     final frozenFrame = List<double>.of(field.particleData);
 
     Future<Uint8List> capture(ObservationCycle cycle, String name) async {

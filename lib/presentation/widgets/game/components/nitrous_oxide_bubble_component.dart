@@ -15,6 +15,21 @@ class NitrousOxideBubbleComponent extends Component
 
   NitrousOxideBubbleComponent() : super(priority: 15);
 
+  double _emissionSignal(Iterable<dynamic> layers) {
+    double maxN2o = 0.0;
+    double maxDenitFlux = 0.0;
+    for (final layer in layers) {
+      if (layer.nitrousOxideContent > maxN2o) maxN2o = layer.nitrousOxideContent;
+      if (layer.denitrificationRate > maxDenitFlux) {
+        maxDenitFlux = layer.denitrificationRate;
+      }
+    }
+    return math.max(
+      (maxN2o / 1e-4).clamp(0.0, 1.0),
+      (maxDenitFlux / 1e-5).clamp(0.0, 1.0),
+    );
+  }
+
   @override
   void render(Canvas canvas) {
     final state = game.displayedState;
@@ -25,15 +40,10 @@ class NitrousOxideBubbleComponent extends Component
 
     if (state.profile.layers.isEmpty) return;
 
-    final topLayer = state.profile.layers.first;
-    
-    // Calculate anaerobic factor
-    final double airFilledPorosity = (topLayer.porosity - topLayer.waterContent).clamp(0.0, 1.0);
-    final double fWaterAerobic = airFilledPorosity > 0.05 ? 1.0 : (airFilledPorosity / 0.05);
-    final double fWaterAnaerobic = 1.0 - fWaterAerobic;
-
-    // Only emit when denitrification is active (anaerobic conditions)
-    if (fWaterAnaerobic <= 0.5) return;
+    // Gate and scale N2O bubble emission by live denitrification / N2O pool
+    // across the profile (not merely low airFilledPorosity when NO3 == 0).
+    final double emissionSignal = _emissionSignal(state.profile.layers);
+    if (emissionSignal <= 0.02) return;
 
     final nitrogenMode =
         game.ref.read(activeCycleProvider) == ObservationCycle.nitrogen;
@@ -41,9 +51,9 @@ class NitrousOxideBubbleComponent extends Component
         ? NitrogenForm.nitrousOxide.color
         : Colors.blueGrey;
 
-    // Rising micro-bubbles. Nitrogen mode keeps the denitrification gas in the
-    // form colour promised by the explainer card instead of neutral grey.
-    for (int i = 0; i < 12; i++) {
+    // Rising micro-bubbles scaled to live emission signal.
+    final bubbleCount = (3 + (emissionSignal * 9).round()).clamp(3, 12);
+    for (int i = 0; i < bubbleCount; i++) {
       final x = soilX + (i + 1) * (soilWidth / 13);
       final phase = (time * 0.6 + i * 0.15) % 1.0;
       final y = surfaceY - phase * 70;
@@ -88,12 +98,8 @@ class NitrousOxideBubbleComponent extends Component
   bool containsLocalPoint(Vector2 point) {
     final state = game.displayedState;
     if (state.profile.layers.isEmpty) return false;
-    final topLayer = state.profile.layers.first;
-    final double airFilledPorosity = (topLayer.porosity - topLayer.waterContent).clamp(0.0, 1.0);
-    final double fWaterAerobic = airFilledPorosity > 0.05 ? 1.0 : (airFilledPorosity / 0.05);
-    final double fWaterAnaerobic = 1.0 - fWaterAerobic;
-    // Only capture hover/taps when bubbles are actively being emitted
-    if (fWaterAnaerobic <= 0.5) return false;
+    // Match render() emission gate so taps/hovers align with visible N2O bubbles.
+    if (_emissionSignal(state.profile.layers) <= 0.02) return false;
 
     final soilX = game.soilLeftX;
     final soilWidth = SoilScopeGame.soilColumnWidth;

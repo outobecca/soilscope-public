@@ -3427,64 +3427,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tutorialCanvasPoint2 => 'Hover over any component to inspect real-time scientific telemetry and chemical equations.';
 
   @override
-  String get tutorialDashboardTitle => 'HUD Dashboard & Soil Profile';
+  String get tutorialDashboardTitle => 'Dashboard (☰)';
 
   @override
-  String get tutorialDashboardDesc => 'The left dashboard allows deep biophysical and biochemical inspection across all soil layers.';
+  String get tutorialDashboardDesc => 'Open the Dashboard from the top-left menu button (☰) to inspect soil profile metrics, data tables, and sustainability scores.';
 
   @override
-  String get tutorialDashboardPoint1 => 'Monitor layer-by-layer moisture (θ), temperature, pH, redox potential, and electrical conductivity.';
+  String get tutorialDashboardPoint1 => 'Inspect layer-by-layer water content (θ), temperature, oxygen (O₂), pH, nitrogen pools, C/N ratio, and redox potential (Eh).';
 
   @override
-  String get tutorialDashboardPoint2 => 'Soil Texture Triangle illustrates relative proportions of clay, silt, and sand.';
+  String get tutorialDashboardPoint2 => 'Expand Data view to compare all soil layers side by side, and track plant vitality and sustainability scores.';
 
   @override
-  String get tutorialDashboardPoint3 => 'Track MAOM and POM organic carbon pools and microbial biomass dynamics.';
+  String get tutorialDashboardPoint3 => 'Track POM and MAOM organic carbon pools, microbial biomass, fungal hyphae, and visual keys.';
 
   @override
-  String get tutorialControlsTitle => 'Control Panel & Interventions';
+  String get tutorialControlsTitle => 'Controls (⚙) & Quick actions (⚡)';
 
   @override
-  String get tutorialControlsDesc => 'Use the right control panel for weather, and the bottom Quick actions button to apply field interventions.';
+  String get tutorialControlsDesc => 'Adjust atmosphere and soil layer properties from the top-right Controls panel (⚙), and apply field interventions from the bottom Quick actions button (⚡).';
 
   @override
-  String get tutorialControlsPoint1 => 'Adjust weather: photosynthetic solar radiation (PAR), precipitation, air temperature, and CO₂.';
+  String get tutorialControlsPoint1 => 'Controls (⚙): Select Atmosphere (Mollier diagram, PAR light, precipitation, CO₂) or a soil layer (physical & Soil Texture Triangle, chemical, biological) plus light/dark theme.';
 
   @override
-  String get tutorialControlsPoint2 => 'Interventions: tillage, irrigation, mineral or organic fertilization, cover cropping, organic matter, and drainage live in Quick actions → Actions.';
+  String get tutorialControlsPoint2 => 'Quick actions (⚡): Tillage, cover crop, irrigation, quick nitrogen, organic matter, drainage, and the Fertilize modal.';
 
   @override
-  String get tutorialControlsPoint3 => 'Note: Excessive tillage fractures mycorrhizal hyphal networks and over-fertilizing causes nitrate leaching.';
+  String get tutorialControlsPoint3 => 'More actions (•••) → Environment provides weather toggles (Auto Weather, Rain, Heat Wave, Flash Flood). Note: excessive tillage damages fungal hyphae.';
 
   @override
-  String get tutorialTimelineTitle => 'Timeline & Simulation Speed';
+  String get tutorialTimelineTitle => 'Playback, Speed & Timeline';
 
   @override
-  String get tutorialTimelineDesc => 'Control time progression and observe soil reactions across both diurnal and seasonal cycles.';
+  String get tutorialTimelineDesc => 'Control playback and simulation speed from the left buttons of the bottom toolbar. Toggle the timeline scrubber with the Timeline button on the bottom toolbar (or the history icon in Dashboard).';
 
   @override
-  String get tutorialTimelinePoint1 => 'Pause simulation at any moment to thoroughly inspect soil profile state.';
+  String get tutorialTimelinePoint1 => 'Pause or resume the simulation with the play/pause button to inspect the profile at any moment.';
 
   @override
-  String get tutorialTimelinePoint2 => 'Adjust simulation speed (1x, 2x, 5x, 10x) to accelerate plant growth and percolation.';
+  String get tutorialTimelinePoint2 => 'Cycle playback speed (0.5x, 1x, 2x, 5x, 10x) to slow down processes or accelerate growth and percolation.';
 
   @override
-  String get tutorialTimelinePoint3 => 'Scrub the timeline to review earlier days and the impact of weather events.';
+  String get tutorialTimelinePoint3 => 'Open Timeline from the third bottom toolbar button to scrub earlier days or pre-calculate a 30–365 day span.';
 
   @override
-  String get tutorialObservationTitle => 'Observation Modes & Nanovision';
+  String get tutorialObservationTitle => 'Microscope (🔬) & View Modes (•••)';
 
   @override
-  String get tutorialObservationDesc => 'Use bottom quick buttons to isolate nutrient cycles and toggle cellular microscopy.';
+  String get tutorialObservationDesc => 'Open the Nanovision microscope directly from the bottom toolbar (🔬), and switch cycle, flow, and schematic overlays under More actions (•••) → View.';
 
   @override
-  String get tutorialObservationPoint1 => 'Nitrogen cycle: Highlight ammonium and nitrate ions along with denitrification gas emissions.';
+  String get tutorialObservationPoint1 => 'Microscope (🔬) / hotspots: Inspect soil structure (100x), stem (200x), leaf (400x), root (400x), rhizosphere (600x), apical meristem (800x), and microbes (1200x).';
 
   @override
-  String get tutorialObservationPoint2 => 'Nanovision: Inspect stomatal conductance, root apical meristems, and soil pores at up to 1200x magnification.';
+  String get tutorialObservationPoint2 => 'More actions (•••) → View: Toggle Nitrogen cycle, other observation cycles, Flows, Schematic, or Event Log.';
 
   @override
-  String get tutorialObservationPoint3 => 'Toggle dynamic flow trajectory vectors as needed.';
+  String get tutorialObservationPoint3 => 'More actions (•••) → Elements highlights a chosen element (e.g. N, P, K, C, O), and Navigate opens Science Reference, Logic Lab, and Modify.';
 
   @override
   String get tutorialGamificationTitle => 'Sustainability & Objectives';
@@ -3496,7 +3496,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tutorialGamificationPoint1 => 'Monitor soil health index, water saturation, microbial flux, and plant vitality.';
 
   @override
-  String get tutorialGamificationPoint2 => 'Achieve scenario objectives (such as carbon sequestration or minimizing leaching) with Quick actions; completed objectives stay achieved and add to your score.';
+  String get tutorialGamificationPoint2 => 'Achieve scenario objectives using Quick actions (⚡) and Controls (⚙); completed objectives stay achieved and add to your score.';
 
   @override
   String get tutorialGamificationPoint3 => 'Level up by managing the agroecosystem according to sound ecophysiological principles.';
@@ -3523,7 +3523,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stepCompactedClay2Title => 'Soil Loosening & Deep-Rooted Plants';
 
   @override
-  String get stepCompactedClay2Desc => 'Open the right control panel to perform mechanical aeration or subsoiling. Introduce deep-rooted cover crops to forge biopores.';
+  String get stepCompactedClay2Desc => 'Open Quick actions (⚡) on the bottom toolbar and apply Tillage to loosen the topsoil. Also plant a Cover Crop whose deep roots forge biopores.';
 
   @override
   String get stepCompactedClay3Title => 'Monitor Root Penetration';
@@ -3541,7 +3541,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stepNitrateLeach2Title => 'Sow Catch Crops & Regulate Hydrology';
 
   @override
-  String get stepNitrateLeach2Desc => 'Open control panel. Cease fertilization and deploy fast-growing catch crops whose transpiration and uptake sequester free nitrate into biomass.';
+  String get stepNitrateLeach2Desc => 'Open Quick actions (⚡) on the bottom toolbar. Avoid extra fertilization and plant a Cover Crop whose active transpiration and uptake sequester free nitrate before rainfall flushes it downward.';
 
   @override
   String get stepNitrateLeach3Title => 'Canopy Nutrient Assimilation';
@@ -3559,7 +3559,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stepNitrogenLock2Title => 'Nitrogen Amendment or Legumes';
 
   @override
-  String get stepNitrogenLock2Desc => 'Overcome nitrogen immobilization via targeted mineral N application or by intercropping legumes that fix atmospheric N₂ symbiotically.';
+  String get stepNitrogenLock2Desc => 'Break the nitrogen lock from Quick actions (⚡) on the bottom toolbar by adding mineral nitrogen (Apply Nitrogen or Fertilize) to satisfy microbial demand, or plant a Cover Crop.';
 
   @override
   String get stepNitrogenLock3Title => 'Observe Remineralization Phase';
@@ -3583,7 +3583,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stepWaterlogging3Title => 'Improve Drainage & Transpiration';
 
   @override
-  String get stepWaterlogging3Desc => 'Manage water balance: drain excess surface water, stop irrigation, and promote flood-tolerant species featuring internal aerenchyma tissue.';
+  String get stepWaterlogging3Desc => 'Open Quick actions (⚡) on the bottom toolbar and choose Drain Soil to remove excess water. You can also lower rainfall under Controls (⚙) → Atmosphere or toggle Rain off under More actions (•••) → Environment.';
 
   @override
   String get waterloggingTitle => 'Waterlogging & Flooding Challenge';
@@ -3607,7 +3607,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tutorialActionOpenDashboard => 'Open Dashboard';
 
   @override
-  String get tutorialActionOpenControls => 'Open Control Panel';
+  String get tutorialActionOpenControls => 'Open Controls';
+
+  @override
+  String get tutorialActionOpenQuickActions => 'Open Quick actions';
 
   @override
   String get tutorialActionTryPlayback => 'Try Playback';
@@ -3655,16 +3658,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get briefingCompactionProblem => 'Soil structure is severely compacted: bulk density has climbed up to 1700 kg/m³ and porosity has dropped below 30%. Water cannot infiltrate deeper layers, forming surface puddles. Plant roots cannot penetrate the hard clay pan due to excessive mechanical resistance.';
 
   @override
-  String get briefingCompactionStep1 => 'Open the right control panel and perform topsoil tillage to loosen the compaction layer.';
+  String get briefingCompactionStep1 => 'Open Quick actions (⚡) on the bottom toolbar and apply Tillage to loosen the compaction layer.';
 
   @override
-  String get briefingCompactionStep2 => 'Sow a deep-rooted cover crop whose taproots drill biopores into the subsoil.';
+  String get briefingCompactionStep2 => 'From the same Quick actions (⚡) menu, plant a Cover Crop whose taproots drill biopores into the subsoil.';
 
   @override
-  String get briefingCompactionStep3 => 'Avoid heavy downpours: keep precipitation moderate so enough soil air remains and surface slaking is prevented.';
+  String get briefingCompactionStep3 => 'Avoid heavy downpours: keep precipitation moderate in Controls (⚙) → Atmosphere so enough soil air remains and surface slaking is prevented.';
 
   @override
-  String get briefingCompactionStep4 => 'Monitor saturated hydraulic conductivity (kSat) and porosity development in the left HUD dashboard.';
+  String get briefingCompactionStep4 => 'Tap a soil layer on the canvas to inspect saturated hydraulic conductivity (kSat) and porosity, and monitor soil structure in the Dashboard (☰).';
 
   @override
   String get briefingCompactionScience => 'According to the van Genuchten model and 1D Richards equation, hydraulic conductivity drops by orders of magnitude in compacted soil. Root elongation stops when soil mechanical shear strength exceeds root cell turgor.';
@@ -3673,16 +3676,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get briefingLeachingProblem => 'Coarse sandy soil (70% sand) contains an excessive pool of free nitrate (100 mg/kg). Because sand\'s cation exchange capacity (CEC) and water retention capacity are very low, heavy rains flush nitrate directly into the groundwater layer, causing nutrient waste and eutrophication.';
 
   @override
-  String get briefingLeachingStep1 => 'Establish rapid biomass crops to assimilate free nitrate before major rainfall.';
+  String get briefingLeachingStep1 => 'Plant a Cover Crop from Quick actions (⚡) on the bottom toolbar to assimilate free nitrate before heavy rainfall.';
 
   @override
-  String get briefingLeachingStep2 => 'Keep rainfall low or disable Auto Weather to prevent massive percolation.';
+  String get briefingLeachingStep2 => 'Keep rainfall low (Controls ⚙ → Atmosphere) or disable Auto Weather (More actions ••• → Environment) to prevent massive percolation.';
 
   @override
-  String get briefingLeachingStep3 => 'Incorporate organic matter to elevate microbial carbon, triggering nitrate immobilization into microbial biomass.';
+  String get briefingLeachingStep3 => 'Choose Add Organic Matter in Quick actions (⚡) to raise microbial carbon and trigger nitrate immobilization into microbial biomass.';
 
   @override
-  String get briefingLeachingStep4 => 'Enable Nitrogen Cycle from the bottom bar to inspect nitrate ion trajectory vectors.';
+  String get briefingLeachingStep4 => 'Enable Nitrogen cycle and Flows under More actions (•••) → View to inspect nitrate ion movement.';
 
   @override
   String get briefingLeachingScience => 'Nitrate (NO₃⁻) is an anion not bound electrostatically by clay minerals or humus. Transport follows the advection-dispersion equation along with gravitational water flow.';
@@ -3691,16 +3694,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get briefingLockProblem => 'A high volume of carbon-rich straw was added to the soil, driving the C/N ratio above the critical threshold of 25. Heterotrophic microbes consume all available mineral nitrogen (ammonium and nitrate) to decompose carbon, starving the crop of essential nitrogen.';
 
   @override
-  String get briefingLockStep1 => 'Apply mineral nitrogen fertilizer from the control panel to supply readily available N to crops.';
+  String get briefingLockStep1 => 'Apply mineral nitrogen from Quick actions (⚡) on the bottom toolbar (Apply Nitrogen or Fertilize) to supply readily available N to crops.';
 
   @override
-  String get briefingLockStep2 => 'Raise temperature or optimize moisture to accelerate microbial respiration and decomposition turnover.';
+  String get briefingLockStep2 => 'Raise air temperature in Controls (⚙) → Atmosphere or optimize moisture to accelerate microbial decomposition turnover.';
 
   @override
-  String get briefingLockStep3 => 'Open Nanovision microscope to monitor stomatal recovery and photosystem revival.';
+  String get briefingLockStep3 => 'Open the Nanovision microscope (🔬) from the bottom toolbar to monitor stomatal recovery and photosynthesis.';
 
   @override
-  String get briefingLockStep4 => 'Track the C/N ratio in the HUD dashboard and watch for nitrogen release through microbial turnover (necromass).';
+  String get briefingLockStep4 => 'Track the C/N ratio, nitrogen pools, and microbial biomass development in the Dashboard (☰).';
 
   @override
   String get briefingLockScience => 'Microbial biomass maintains a stoichiometric C/N ratio (~8:1). With surplus available carbon, microbes immobilize all inorganic nitrogen. Remineralization triggers once organic residue C/N falls below 20.';
@@ -3709,13 +3712,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get briefingWaterloggingProblem => 'Soil is completely water-saturated and pore air space is exhausted. Because gas diffusion in water is 10,000 times slower than in air, soil dissolved oxygen depletes within hours. Redox potential plunges into negative values (-150 mV), initiating denitrification and methanogenesis.';
 
   @override
-  String get briefingWaterloggingStep1 => 'Immediately cease all irrigation and ensure rainfall is set to 0 mm.';
+  String get briefingWaterloggingStep1 => 'Use Drain Soil in Quick actions (⚡) on the bottom toolbar and ensure rainfall is 0 mm (Controls ⚙ → Atmosphere or ••• → Environment).';
 
   @override
-  String get briefingWaterloggingStep2 => 'Increase solar radiation (PAR) and air temperature to boost soil water loss via evapotranspiration.';
+  String get briefingWaterloggingStep2 => 'Increase solar radiation (PAR) and air temperature in Controls (⚙) → Atmosphere to boost soil water loss via evapotranspiration.';
 
   @override
-  String get briefingWaterloggingStep3 => 'Track gas emissions (N₂O and CH₄) in the HUD dashboard and watch redox potential climb back toward aerobic range (> 300 mV).';
+  String get briefingWaterloggingStep3 => 'Track soil oxygen (O₂) and redox potential (Eh) climbing back toward the aerobic range (> 300 mV) in the Dashboard (☰), and inspect N₂O emissions via Nitrogen cycle (••• → View).';
 
   @override
   String get briefingWaterloggingStep4 => 'Inspect root system: avoid root rot and cell death induced by prolonged anoxia.';
@@ -3727,10 +3730,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get briefingDefaultProblem => 'Balance soil physics and biochemistry to sustain vigorous crop growth.';
 
   @override
-  String get briefingDefaultStep1 => 'Inspect soil profile state from the left HUD dashboard.';
+  String get briefingDefaultStep1 => 'Inspect soil profile state from the top-left Dashboard (☰).';
 
   @override
-  String get briefingDefaultStep2 => 'Adjust environmental drivers and management in the right control panel.';
+  String get briefingDefaultStep2 => 'Adjust atmosphere and soil layers in Controls (⚙) and apply field interventions from Quick actions (⚡) on the bottom toolbar.';
 
   @override
   String get briefingDefaultStep3 => 'Track sustainability metrics and fulfill scenario objectives.';
@@ -3751,28 +3754,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quickGuideClose => 'Close Guide';
 
   @override
-  String get quickGuideCardUiDashboardTitle => 'HUD Dashboard (Left Sidebar)';
+  String get quickGuideCardUiDashboardTitle => 'Dashboard (☰)';
 
   @override
-  String get quickGuideCardUiDashboardBody => 'Displays layer-by-layer soil metrics: volumetric water content (θ), temperature, pH, electrical conductivity (EC), and redox potential (Eh). Also includes the Soil Texture Triangle.';
+  String get quickGuideCardUiDashboardBody => 'Displays layer metrics (water content θ, temperature, oxygen O₂, pH, nitrogen, C/N, redox potential Eh, POM/MAOM, and microbes), Data view, plant vitality, and sustainability scores. (Soil Texture Triangle is in Controls ⚙; tap a soil layer on the canvas for kSat and porosity.)';
 
   @override
-  String get quickGuideCardUiControlsTitle => 'Control Panel & Interventions (Right Sidebar)';
+  String get quickGuideCardUiControlsTitle => 'Controls (⚙), Quick actions (⚡) & More (•••)';
 
   @override
-  String get quickGuideCardUiControlsBody => 'Adjust atmospheric conditions (rain, PAR solar radiation, temperature, CO₂) and management practices like irrigation, N and P fertilization, cover crops, and tillage.';
+  String get quickGuideCardUiControlsBody => 'Controls (⚙): adjust Atmosphere (Mollier diagram, PAR light, rain, CO₂) and soil layers (physical & Soil Texture Triangle, chemical & EC, biological). Quick actions (⚡): tillage, cover crop, irrigation, nitrogen, organic matter, drainage, and fertilize. More actions (•••): weather (Environment), overlays (Nitrogen cycle, Flows, Schematic), elements, and Logic Lab.';
 
   @override
-  String get quickGuideCardUiTimelineTitle => 'Timeline & Speed Control (Bottom)';
+  String get quickGuideCardUiTimelineTitle => 'Playback, Speed & Timeline (Bottom)';
 
   @override
-  String get quickGuideCardUiTimelineBody => 'Pause simulation to inspect soil profile, adjust playback speed (1x, 2x, 5x, 10x), or scrub timeline backwards to review crop response.';
+  String get quickGuideCardUiTimelineBody => 'Pause the simulation for inspection, cycle speed (0.5x, 1x, 2x, 5x, 10x), and toggle Timeline from the third bottom button (or Dashboard history icon) to scrub history or pre-calculate 30–365 days.';
 
   @override
-  String get quickGuideCardUiNanovisionTitle => 'Nanovision Microscope (Bottom / Hotspots)';
+  String get quickGuideCardUiNanovisionTitle => 'Nanovision Microscope (🔬 / Hotspots)';
 
   @override
-  String get quickGuideCardUiNanovisionBody => 'Explore cellular biophysics: stomata (400x), stem xylem (200x), apical meristems (800x), root cells (400x), rhizosphere (600x), and microbes (1200x).';
+  String get quickGuideCardUiNanovisionBody => 'Open from the bottom Microscope button (🔬) or by tapping hotspots: soil structure (100x), stem (200x), leaf stomata (400x), root (400x), rhizosphere (600x), apical meristem (800x), and microbes (1200x).';
 
   @override
   String get quickGuideCardSciSpacTitle => 'SPAC — Soil-Plant-Atmosphere Continuum';
@@ -3868,28 +3871,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get briefingButton => 'BRIEFING';
 
   @override
-  String get quickGuideUiDashboardTitle => 'HUD Dashboard (Left Sidebar)';
+  String get quickGuideUiDashboardTitle => 'Dashboard (☰)';
 
   @override
-  String get quickGuideUiDashboardBody => 'Access layer-specific soil metrics: water content (θ), temperature, pH, electrical conductivity (EC), and redox potential (Eh). Also includes the Soil Texture Triangle.';
+  String get quickGuideUiDashboardBody => 'Displays layer metrics (water content θ, temperature, oxygen O₂, pH, nitrogen, C/N, redox potential Eh, POM/MAOM, and microbes), Data view, plant vitality, and sustainability scores. (Soil Texture Triangle is in Controls ⚙; tap a soil layer on the canvas for kSat and porosity.)';
 
   @override
-  String get quickGuideUiControlsTitle => 'Control Panel & Interventions (Right Sidebar + Quick Actions)';
+  String get quickGuideUiControlsTitle => 'Controls (⚙), Quick actions (⚡) & More (•••)';
 
   @override
-  String get quickGuideUiControlsBody => 'Adjust weather conditions (rain, PAR solar radiation, temperature, CO₂) in the right control panel. Apply field interventions—tillage, irrigation, N and P fertilization, cover crops, organic matter, and drainage—from the bottom Quick actions button.';
+  String get quickGuideUiControlsBody => 'Controls (⚙): adjust Atmosphere (Mollier diagram, PAR light, rain, CO₂) and soil layers (physical & Soil Texture Triangle, chemical & EC, biological). Quick actions (⚡): tillage, cover crop, irrigation, nitrogen, organic matter, drainage, and fertilize. More actions (•••): weather (Environment), overlays (Nitrogen cycle, Flows, Schematic), elements, and Logic Lab.';
 
   @override
-  String get quickGuideUiTimelineTitle => 'Timeline & Speed Control (Bottom)';
+  String get quickGuideUiTimelineTitle => 'Playback, Speed & Timeline (Bottom)';
 
   @override
-  String get quickGuideUiTimelineBody => 'Pause simulation to inspect soil profile, adjust playback speed (1x, 2x, 5x, 10x), or scrub timeline backwards to review development caused by interventions.';
+  String get quickGuideUiTimelineBody => 'Pause the simulation for inspection, cycle speed (0.5x, 1x, 2x, 5x, 10x), and toggle Timeline from the third bottom button (or Dashboard history icon) to scrub history or pre-calculate 30–365 days.';
 
   @override
-  String get quickGuideUiNanovisionTitle => 'Nanovision Microscope (Bottom / Hotspots)';
+  String get quickGuideUiNanovisionTitle => 'Nanovision Microscope (🔬 / Hotspots)';
 
   @override
-  String get quickGuideUiNanovisionBody => 'Delve into cellular biophysics: observe leaf stomata (400x), stem xylem (200x), apical meristems (800x), root cellular structures (400x), rhizosphere (600x), and microbes (1200x).';
+  String get quickGuideUiNanovisionBody => 'Open from the bottom Microscope button (🔬) or by tapping hotspots: soil structure (100x), stem (200x), leaf stomata (400x), root (400x), rhizosphere (600x), apical meristem (800x), and microbes (1200x).';
 
   @override
   String get quickGuideSciRichardsTitle => '1D Richards Equation & Capillarity';
@@ -3931,19 +3934,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quickGuideTipCompactionTitle => 'Compacted Clay Management';
 
   @override
-  String get quickGuideTipCompactionBody => 'Apply shallow cultivation to loosen the surface crusted pan and sow deep-rooted cover crops. Avoid heavy machinery on wet soil and nourish soil biota with organic matter from Quick actions → Actions.';
+  String get quickGuideTipCompactionBody => 'Apply shallow tillage to loosen the compacted layer and sow a deep-rooted cover crop. Avoid heavy machinery on wet soil and nourish soil biota with organic matter from the bottom Quick actions (⚡) menu.';
 
   @override
   String get quickGuideTipLeachingTitle => 'Nitrate Leaching Prevention';
 
   @override
-  String get quickGuideTipLeachingBody => 'Avoid high single-dose fertilization before forecasted rain. Integrate mineral N with organic residues in Quick actions → Actions and deploy cover or catch crops to capture excess nitrate in the root zone.';
+  String get quickGuideTipLeachingBody => 'Avoid large single fertilizer doses before forecasted rain. Combine mineral N with organic matter from the bottom Quick actions (⚡) menu and deploy a cover crop to capture excess nitrate in the root zone.';
 
   @override
   String get quickGuideTipLogicLabTitle => 'Logic Lab & Scientific Equations';
 
   @override
-  String get quickGuideTipLogicLabBody => 'Test biophysical equations and parameter sensitivities from Quick actions → More actions → Navigate → Logic Lab. Inspect Michaelis-Menten kinetics and the Nernst equation live!';
+  String get quickGuideTipLogicLabBody => 'Test biophysical equations and parameter sensitivities from the bottom toolbar via More actions (•••) → Navigate → Logic Lab. Inspect Michaelis-Menten kinetics and the Nernst equation live!';
 
   @override
   String get quickGuideGlosThetaTitle => 'θ — Volumetric Water Content (m³/m³)';
@@ -4250,4 +4253,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get nitrogenUnitGas => 'mol/m³';
+
+  @override
+  String get event_coverCropPlanted => 'Cover crop planted.';
+
+  @override
+  String get event_coverCropRemoved => 'Cover crop removed.';
+
+  @override
+  String get event_heatWave => 'Heat wave triggered.';
+
+  @override
+  String get event_flashFlood => 'Flash flood triggered.';
+
+  @override
+  String get event_soilTilled => 'Soil tilled.';
+
+  @override
+  String event_irrigationApplied(String amount) {
+    return 'Irrigation applied ($amount mm).';
+  }
+
+  @override
+  String get event_organicMatterAdded => 'Organic matter incorporated.';
+
+  @override
+  String get event_soilDrained => 'Soil drained and re-aerated.';
+
+  @override
+  String event_nutrientApplied(String symbol, String layer) {
+    return '$symbol applied to layer $layer.';
+  }
+
+  @override
+  String get event_engineStartFailed => 'Simulation engine failed to start.';
 }

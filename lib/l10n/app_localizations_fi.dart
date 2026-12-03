@@ -1172,10 +1172,10 @@ class AppLocalizationsFi extends AppLocalizations {
   String get organicHorizon => 'Orgaaninen';
 
   @override
-  String get topsoilHorizon => 'Ruokamulta';
+  String get topsoilHorizon => 'Pintakerros';
 
   @override
-  String get subsoilHorizon => 'Jankko';
+  String get subsoilHorizon => 'Rikastumiskerros';
 
   @override
   String get parentMaterialHorizon => 'Pohjamaa';
@@ -1205,7 +1205,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get cambium => 'Jälsi';
 
   @override
-  String get xylem => 'XYLEEMI';
+  String get xylem => 'KSYLEEMI';
 
   @override
   String get rootHair => 'Juurikarva';
@@ -1716,10 +1716,10 @@ class AppLocalizationsFi extends AppLocalizations {
   String get leachingDesc => 'Ravinteet (erityisesti nitraatti) huuhtoutuvat sadeveden mukana pohjaveteen. Taloudellinen tappio ja ympäristöriski.';
 
   @override
-  String get topsoilDesc => 'Ruokamulta on maan biologisesti aktiivisin kerros. Suurin osa mikrobeista ja maaperäeliöistä elää täällä. Orgaaninen aines hajoaa humukseksi ja ravinteet kiertävät nopeimmin. Juuret ottavat suurimman osan ravinteistaan tästä kerroksesta.';
+  String get topsoilDesc => 'Pintakerros (O/A-horisontti) on maan biologisesti aktiivisin kerros. Suurin osa mikrobeista ja maaperäeliöistä elää täällä. Orgaaninen aines hajoaa humukseksi ja ravinteet kiertävät nopeimmin. Juuret ottavat suurimman osan ravinteistaan tästä kerroksesta.';
 
   @override
-  String get subsoilDesc => 'Jankkoon kertyy ylhäältä huuhtoutuneita savi-, rauta- ja alumiinioksideja. Kerros on usein tiiviimpi ja saattaa rajoittaa veden läpäisevyyttä. Juuret tunkeutuvat tänne etsiessään vettä ja ravinteita, mutta biologinen aktiivisuus on vähäisempää.';
+  String get subsoilDesc => 'Rikastumiskerrokseen (B-horisontti) kertyy ylhäältä huuhtoutuneita savi-, rauta- ja alumiinioksideja. Kerros on usein tiiviimpi ja saattaa rajoittaa veden läpäisevyyttä. Juuret tunkeutuvat tänne etsiessään vettä ja ravinteita, mutta biologinen aktiivisuus on vähäisempää.';
 
   @override
   String get parentMaterialDesc => 'Pohjamaa on vähiten rapautunut maakerros, joka koostuu kallioperästä irronneesta aineksesta. Biologinen aktiivisuus on vähäistä, mutta kerros toimii varastona vedelle ja mineraalien lähteenä pitkällä aikavälillä.';
@@ -2761,7 +2761,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get teachingKey => 'OPETUSLEGENDA';
 
   @override
-  String get xylemTissue => 'Xyleemi (Vesi YLÖS)';
+  String get xylemTissue => 'Ksyleemi (Vesi YLÖS)';
 
   @override
   String get phloemTissue => 'Floeemi (Sokeri ALAS)';
@@ -3427,64 +3427,64 @@ class AppLocalizationsFi extends AppLocalizations {
   String get tutorialCanvasPoint2 => 'Vie hiiri minkä tahansa elementin päälle nähdäksesi reaaliaikaisia tieteellisiä arvoja ja kaavoja.';
 
   @override
-  String get tutorialDashboardTitle => 'Tilannekeskus (HUD Dashboard)';
+  String get tutorialDashboardTitle => 'Kojelauta (☰)';
 
   @override
-  String get tutorialDashboardDesc => 'Vasemman reunan tilannekeskuksesta pääset tarkastelemaan maaprofiilin fysiikkaa ja biokemiaa syvällisesti.';
+  String get tutorialDashboardDesc => 'Avaa Kojelauta vasemmasta yläkulmasta (☰) tarkastellaksesi maaprofiilin mittareita, datataulukkoa ja kestävyysindeksejä.';
 
   @override
-  String get tutorialDashboardPoint1 => 'Tarkastele kerroskohtaista kosteutta (θ), lämpötilaa, pH-arvoa, redokspotentiaalia ja sähkönjohtavuutta.';
+  String get tutorialDashboardPoint1 => 'Tarkastele kerroskohtaista kosteutta (θ), lämpötilaa, happea (O₂), pH-arvoa, typpeä, C/N-suhdetta ja redokspotentiaalia (Eh).';
 
   @override
-  String get tutorialDashboardPoint2 => 'Maalajikolmio (Texture Triangle) näyttää saven, hiedan ja hiekan jakauman.';
+  String get tutorialDashboardPoint2 => 'Avaa Datanäkymä verrataksesi kaikkia maakerroksia rinnakkain ja seuraa kasvin vitaliteettia sekä kestävyyspisteitä.';
 
   @override
-  String get tutorialDashboardPoint3 => 'Seuraa orgaanisen aineksen MAOM- ja POM-hiilivarastoja sekä mikrobien aktiivisuutta.';
+  String get tutorialDashboardPoint3 => 'Seuraa orgaanisen aineksen POM- ja MAOM-hiilivarastoja, mikrobibiomassaa, sienirihmastoa ja visuaalisia selitteitä.';
 
   @override
-  String get tutorialControlsTitle => 'Hallintapaneeli & Toimenpiteet';
+  String get tutorialControlsTitle => 'Ohjaimet (⚙) & Pikatoiminnot (⚡)';
 
   @override
-  String get tutorialControlsDesc => 'Säädä säätilaa oikeasta hallintapaneelista ja tee viljelytoimenpiteet alapalkin Pikatoiminnot-painikkeesta.';
+  String get tutorialControlsDesc => 'Säädä ilmakehää ja maakerrosten ominaisuuksia oikean yläkulman Ohjaimet-paneelista (⚙) ja suorita viljelytoimenpiteet alapalkin Pikatoiminnot-painikkeesta (⚡).';
 
   @override
-  String get tutorialControlsPoint1 => 'Säädä säätilaa: auringon PAR-valosäteily, sade, ilman lämpötila ja CO₂-pitoisuus.';
+  String get tutorialControlsPoint1 => 'Ohjaimet (⚙): Valitse Ilmakehä (Mollier-diagrammi, PAR-valo, sade, CO₂) tai maakerros (fysiikka & Maalajikolmio, kemia, biologia) sekä vaalea/tumma teema.';
 
   @override
-  String get tutorialControlsPoint2 => 'Viljelytoimenpiteet: muokkaus, kastelu, typpi- ja fosforilannoitus, kerääjäkasvit, orgaaninen aines ja salaojitus löytyvät Pikatoiminnot → Toiminnot -valikosta.';
+  String get tutorialControlsPoint2 => 'Pikatoiminnot (⚡): Muokkaus, kerääjäkasvi, kastelu, pikatyppi, orgaaninen aines, salaojitus ja Lannoitus-valikko.';
 
   @override
-  String get tutorialControlsPoint3 => 'Huomioi: Liiallinen muokkaus tuhoaa sienirihmastoja ja ylilannoitus voi aiheuttaa nitraattihuuhtoutumaa.';
+  String get tutorialControlsPoint3 => 'Lisää toimintoja (•••) → Ympäristö sisältää säätilan pikakytkimet (Automaattinen Sää, Sade, Helleaalto, Tulva). Huomioi: liiallinen muokkaus vaurioittaa sienirihmastoa.';
 
   @override
-  String get tutorialTimelineTitle => 'Aikajana & Simulaationopeus';
+  String get tutorialTimelineTitle => 'Toisto, Nopeus & Aikajana';
 
   @override
-  String get tutorialTimelineDesc => 'Hallitse ajan kulkua ja tarkkaile maaperän dynaamisia reaktioita lyhyellä ja pitkällä aikavälillä.';
+  String get tutorialTimelineDesc => 'Hallitse toistoa ja nopeutta alapalkin vasemmista painikkeista. Aikajanapalkki avautuu ja sulkeutuu alapalkin Aikajana-painikkeesta (tai Kojelaudan historia-ikonista).';
 
   @override
-  String get tutorialTimelinePoint1 => 'Pysäytä simulaatio analysoidaksesi maaperän profiilia tietyllä ajanhetkellä.';
+  String get tutorialTimelinePoint1 => 'Pysäytä tai jatka simulaatiota toisto/tauko-painikkeella tutkiaksesi profiilia tietyllä hetkellä.';
 
   @override
-  String get tutorialTimelinePoint2 => 'Muuta nopeutta (1x, 2x, 5x, 10x) nopeuttaaksesi kasvin kasvua ja ravinteiden suotautumista.';
+  String get tutorialTimelinePoint2 => 'Vaihda nopeutta (0.5x, 1x, 2x, 5x, 10x) hidastaaksesi prosesseja tai nopeuttaaksesi kasvua ja suotautumista.';
 
   @override
-  String get tutorialTimelinePoint3 => 'Kelaa aikajanaa tarkastellaksesi aiempia päiviä ja säähäiriöiden vaikutuksia.';
+  String get tutorialTimelinePoint3 => 'Avaa Aikajana alapalkin kolmannesta painikkeesta kelataksesi aiempia päiviä tai esilaskeaksesi 30–365 päivän jakson.';
 
   @override
-  String get tutorialObservationTitle => 'Havainnointitilat & Nanovision';
+  String get tutorialObservationTitle => 'Mikroskooppi (🔬) & Näkymätilat (•••)';
 
   @override
-  String get tutorialObservationDesc => 'Alapalkin pikapainikkeilla eristät ravinnekiertoja ja siirryt solutason mikroskooppiin.';
+  String get tutorialObservationDesc => 'Avaa Nanovision-mikroskooppi suoraan alapalkista (🔬) ja vaihda ravinnekierto-, virtaus- ja kaavionäkymiä Lisää toimintoja (•••) → Näkymä -valikosta.';
 
   @override
-  String get tutorialObservationPoint1 => 'Typen kierto: Korosta ammonium- ja nitraattipartikkelit sekä denitrifikaation kaasupäästöt.';
+  String get tutorialObservationPoint1 => 'Mikroskooppi (🔬) / hotspotit: Tutki maan rakennetta (100x), vartta (200x), lehteä (400x), juurta (400x), ritsosfääriä (600x), kärkimeristeemiä (800x) ja mikrobeja (1200x).';
 
   @override
-  String get tutorialObservationPoint2 => 'Nanovision: Tutki lehtien ilmarakoja, juuren kärkimeristeemiä ja maaperän huokosia jopa 1200x suurennoksella.';
+  String get tutorialObservationPoint2 => 'Lisää toimintoja (•••) → Näkymä: Kytke päälle Typpikierto, muut havainnointitilat, Virtaukset, Kaavio tai Tapahtumaloki.';
 
   @override
-  String get tutorialObservationPoint3 => 'Kytke hiukkasvirtauslinjat päälle tai pois tarpeen mukaan.';
+  String get tutorialObservationPoint3 => 'Lisää toimintoja (•••) → Alkuaineet korostaa valitun alkuaineen (esim. N, P, K, C, O) ja Siirtyminen avaa Tiedeviitteen, Logiikkalabran ja Muokkaa-työkalun.';
 
   @override
   String get tutorialGamificationTitle => 'Kestävyys & Tehtävätavoitteet';
@@ -3496,7 +3496,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get tutorialGamificationPoint1 => 'Seuraa maan terveysindeksiä, vesikyllästeisyyttä, mikrobiston tilaa ja kasvin vitaliteettia.';
 
   @override
-  String get tutorialGamificationPoint2 => 'Suorita skenaarion tavoitteet (esim. hiilensidonta tai ravinnehukkien minimointi) Pikatoimintojen avulla; saavutetut tavoitteet pysyvät suoritettuina ja kasvattavat pistemäärää.';
+  String get tutorialGamificationPoint2 => 'Suorita skenaarion tavoitteet Pikatoimintojen (⚡) ja Ohjainten (⚙) avulla; saavutetut tavoitteet pysyvät suoritettuina ja kasvattavat pistemäärää.';
 
   @override
   String get tutorialGamificationPoint3 => 'Saavuta uusia tasoja toimimalla kestävän viljelyn ja ekofysiologian periaatteiden mukaisesti.';
@@ -3523,7 +3523,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get stepCompactedClay2Title => 'Maan kuohkeutus ja syväjuuriset kasvit';
 
   @override
-  String get stepCompactedClay2Desc => 'Avaa oikea hallintapaneeli ja suorita mekaaninen muokkaus pintakerroksen avaamiseksi. Kokeile myös kylvää syväjuurista aluskasvia (sinimailanen tai öljyretikka), joka luo bioporeja.';
+  String get stepCompactedClay2Desc => 'Avaa alapalkin Pikatoiminnot (⚡) ja suorita Muokkaus pintakerroksen avaamiseksi. Kylvä myös Kerääjäkasvi, jonka syvät juuret luovat bioporeja maahan.';
 
   @override
   String get stepCompactedClay3Title => 'Seuraa juuriston tunkeutumista';
@@ -3541,7 +3541,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get stepNitrateLeach2Title => 'Kylvä kerääjäkasveja ja säädä kastelua';
 
   @override
-  String get stepNitrateLeach2Desc => 'Avaa hallintapaneeli. Vältä lisälannoitusta ja ota käyttöön kerääjäkasveja, joiden aktiivinen transpirointi sitoo vapaata nitraattia kasvimassaan ennen kuin sade huuhtoo sen pohjamaahan.';
+  String get stepNitrateLeach2Desc => 'Avaa alapalkin Pikatoiminnot (⚡). Vältä lisälannoitusta ja kylvä Kerääjäkasvi, jonka aktiivinen transpiraatio sitoo vapaata nitraattia kasvimassaan ennen kuin sade huuhtoo sen pohjamaahan.';
 
   @override
   String get stepNitrateLeach3Title => 'Ravinteiden hyödyntäminen lehdistössä';
@@ -3559,7 +3559,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get stepNitrogenLock2Title => 'Täydennyslannoitus tai typensitojakasvit';
 
   @override
-  String get stepNitrogenLock2Desc => 'Purkaa typpilukko lisäämällä hallintapaneelista kohdennettu typpilannoitus mikrobien tarpeen tyydyttämiseksi tai lisäämällä typensitojakasveja (apila/palkokasvit), jotka hyödyntävät ilmakehän typpeä symbioosissa.';
+  String get stepNitrogenLock2Desc => 'Pura typpilukko avaamalla alapalkin Pikatoiminnot (⚡) ja lisäämällä typpeä (Lisää typpeä tai Lannoitus) mikrobien tarpeen tyydyttämiseksi, tai kylvä Kerääjäkasvi.';
 
   @override
   String get stepNitrogenLock3Title => 'Seuraa mineralisaation käynnistymistä';
@@ -3583,7 +3583,7 @@ class AppLocalizationsFi extends AppLocalizations {
   String get stepWaterlogging3Title => 'Avaa ojitusta ja aktivoi haihduntaa';
 
   @override
-  String get stepWaterlogging3Desc => 'Hallitse vesitilannetta: vähennä sadetusta, lisää salaojitusta/kuivatusta ja varmista kasvilajit jotka sietävät tulvimista tai muodostavat aerenkyymisolukkoa ilman kuljettamiseksi juuriin.';
+  String get stepWaterlogging3Desc => 'Avaa alapalkin Pikatoiminnot (⚡) ja valitse Salaojita maa poistaaksesi ylimääräisen veden. Voit lisäksi vähentää sadetta Ohjaimet (⚙) → Ilmakehä -näkymästä tai kytkeä sateen pois Lisää toimintoja (•••) → Ympäristö -valikosta.';
 
   @override
   String get waterloggingTitle => 'Hapeton tulva-alue -haaste';
@@ -3604,10 +3604,13 @@ class AppLocalizationsFi extends AppLocalizations {
   String get fluxSoilToAtmosphere => 'Maa → Ilmakehä';
 
   @override
-  String get tutorialActionOpenDashboard => 'Avaa tilannekeskus';
+  String get tutorialActionOpenDashboard => 'Avaa Kojelauta';
 
   @override
-  String get tutorialActionOpenControls => 'Avaa hallintapaneeli';
+  String get tutorialActionOpenControls => 'Avaa Ohjaimet';
+
+  @override
+  String get tutorialActionOpenQuickActions => 'Avaa Pikatoiminnot';
 
   @override
   String get tutorialActionTryPlayback => 'Kokeile toistoa';
@@ -3655,16 +3658,16 @@ class AppLocalizationsFi extends AppLocalizations {
   String get briefingCompactionProblem => 'Maan rakenne on raskaasti tiivistynyt: tilavuuspaino on kohonnut jopa 1700 kg/m³ ja huokoisuus on pudonnut alle 30 %. Vesi ei pääse imeytymään syvempiin kerroksiin vaan muodostaa pintaan lammikoita. Kasvin juuret eivät läpäise kovaa savikerrosta mekaanisen vastuksen vuoksi.';
 
   @override
-  String get briefingCompactionStep1 => 'Avaa oikean reunan hallintapaneeli ja suorita pintamaan muokkaus (äestys) murustamaan tiivistymää.';
+  String get briefingCompactionStep1 => 'Avaa alapalkin Pikatoiminnot (⚡) ja suorita Muokkaus tiivistymän murustamiseksi.';
 
   @override
-  String get briefingCompactionStep2 => 'Kylvä syväjuurinen kerääjäkasvi (Cover Crop), jonka pääjuuret kairaavat makrohuokosia pohjamaahan.';
+  String get briefingCompactionStep2 => 'Kylvä samasta Pikatoiminnot (⚡) -valikosta Kerääjäkasvi, jonka juuret luovat makrohuokosia pohjamaahan.';
 
   @override
-  String get briefingCompactionStep3 => 'Vältä rankkasateita: pidä sademäärä maltillisena, jotta maahan jää riittävästi ilmatilaa ja vesi ei lietä pintaa.';
+  String get briefingCompactionStep3 => 'Vältä rankkasateita: pidä sademäärä maltillisena Ohjaimet (⚙) → Ilmakehä -näkymässä, jotta maahan jää riittävästi ilmatilaa.';
 
   @override
-  String get briefingCompactionStep4 => 'Seuraa vasemmasta tilannekeskuksesta kyllästyneen vedenjohtavuuden (kSat) ja huokoisuuden kehitystä.';
+  String get briefingCompactionStep4 => 'Napauta maakerrosta kankaalla nähdäksesi kyllästyneen vedenjohtavuuden (kSat) ja huokoisuuden, ja seuraa maan rakennetta Kojelaudasta (☰).';
 
   @override
   String get briefingCompactionScience => 'van Genuchten -mallin ja 1D Richards -yhtälön mukaisesti tiivistyneessä maassa vedenjohtavuus romahtaa useita kertalukuja. Juuriston pituuskasvu pysähtyy, kun maan leikkauslujuus ylittää juuren soluturgorin.';
@@ -3673,16 +3676,16 @@ class AppLocalizationsFi extends AppLocalizations {
   String get briefingLeachingProblem => 'Karkeassa hietamaassa (70 % hiekkaa) on suuri määrä vapaata nitraattia (100 mg/kg). Koska hiekan kationinvaihtokapasiteetti (CEC) ja vedenpidätyskyky ovat hyvin matalia, rankkasateet huuhtovat nitraatin suoraan pohjavesikerrokseen aiheuttaen ravinnehukkaa ja rehevöitymistä.';
 
   @override
-  String get briefingLeachingStep1 => 'Kylvä nopeasti biomassaa tuottava kasvi ottamaan vapaa nitraatti talteen ennen voimakasta sadetta.';
+  String get briefingLeachingStep1 => 'Kylvä alapalkin Pikatoiminnot (⚡) -valikosta Kerääjäkasvi sitomaan vapaa nitraatti talteen ennen voimakasta sadetta.';
 
   @override
-  String get briefingLeachingStep2 => 'Pidä sademäärä pienenä tai säädä autoWeather pois päältä estääksesi massiivisen suotautumisen.';
+  String get briefingLeachingStep2 => 'Pidä sademäärä pienenä (Ohjaimet ⚙ → Ilmakehä) tai kytke Automaattinen Sää pois päältä (Lisää toimintoja ••• → Ympäristö) estääksesi massiivisen suotautumisen.';
 
   @override
-  String get briefingLeachingStep3 => 'Lisää orgaanista ainesta nostamaan mikrobiston hiilimäärää, mikä laukaisee nitraatin sitomisen mikrobimassaan (immobilisaatio).';
+  String get briefingLeachingStep3 => 'Lisää orgaanista ainesta Pikatoiminnot (⚡) -valikosta nostamaan mikrobiston hiilimäärää, mikä sitoo nitraattia mikrobimassaan (immobilisaatio).';
 
   @override
-  String get briefingLeachingStep4 => 'Kytke alapalkista Typen kierto päälle nähdäksesi nitraatti-ionien virtausvektorit.';
+  String get briefingLeachingStep4 => 'Kytke Typpikierto ja Virtaukset päälle Lisää toimintoja (•••) → Näkymä -valikosta nähdäksesi nitraatti-ionien liikkeen.';
 
   @override
   String get briefingLeachingScience => 'Nitraatti (NO₃⁻) on negatiivisesti varautunut anioni, jota savimineraalit ja humus eivät sido sähköstaattisesti. Kulkeutuminen tapahtuu advektio-dispersio -yhtälön mukaisesti veden mukana.';
@@ -3691,16 +3694,16 @@ class AppLocalizationsFi extends AppLocalizations {
   String get briefingLockProblem => 'Maahan lisättiin suuri määrä hiilirikasta olkea, jolloin maaperän C/N-suhde nousi yli kriittisen arvon 25. Heterotrofiset maaperämikrobit kuluttavat kaiken vapaan typen (ammoniumin ja nitraatin) hajottaakseen hiiltä, jolloin viljelykasvi kärsii ankarasta typenpuutteesta.';
 
   @override
-  String get briefingLockStep1 => 'Suorita typpilannoitus (Fertilize) hallintapaneelista täydentämään kasveille heti käyttökelpoista typpeä.';
+  String get briefingLockStep1 => 'Lisää typpeä alapalkin Pikatoiminnot (⚡) -valikosta (Lisää typpeä tai Lannoitus) täydentämään kasveille heti käyttökelpoista typpeä.';
 
   @override
-  String get briefingLockStep2 => 'Nosta lämpötilaa tai optimoi kosteus kiihdyttämään mikrobien hengitystä ja hajotustyötä.';
+  String get briefingLockStep2 => 'Nosta ilman lämpötilaa Ohjaimet (⚙) → Ilmakehä -näkymästä tai optimoi kosteus kiihdyttämään mikrobien hajotustyötä.';
 
   @override
-  String get briefingLockStep3 => 'Avaa Nanovision-mikroskooppi ja tarkastele lehden ilmarakojen ja yhteyttämisen elpymistä.';
+  String get briefingLockStep3 => 'Avaa Nanovision-mikroskooppi (🔬) alapalkista ja tarkastele lehden ilmarakojen ja yhteyttämisen elpymistä.';
 
   @override
-  String get briefingLockStep4 => 'Seuraa tilannekeskuksesta C/N-suhdetta ja mikrobien kuoleman kautta vapautuvaa typpeä (nekromassa).';
+  String get briefingLockStep4 => 'Seuraa Kojelaudasta (☰) C/N-suhdetta, typpivarastoja ja mikrobibiomassan kehitystä.';
 
   @override
   String get briefingLockScience => 'Mikrobien biomassalla on kiinteä C/N-suhde (n. 8:1). Kun saatavilla on ylimäärin hiiltä, mikrobit immobilisoivat kaiken epäorgaanisen typen. Vapautuminen (mineralisaatio) käynnistyy vasta, kun orgaanisen aineksen C/N laskee alle 20:n.';
@@ -3709,13 +3712,13 @@ class AppLocalizationsFi extends AppLocalizations {
   String get briefingWaterloggingProblem => 'Maaperä on täysin veden kyllästämä ja ilmatila huokosissa on loppunut. Koska kaasujen diffuusio vedessä on 10 000 kertaa ilmaa hitaampaa, maaperän happi loppuu tunneissa. Redox-potentiaali putoaa syvälle negatiiviseksi (-150 mV), mikä käynnistää denitrifikaation ja metanogeneesin.';
 
   @override
-  String get briefingWaterloggingStep1 => 'Pysäytä välittömästi kaikki kastelu ja varmista, että sademäärä on 0 mm.';
+  String get briefingWaterloggingStep1 => 'Käytä Salaojita maa -toimintoa alapalkin Pikatoiminnot (⚡) -valikosta ja varmista, että sademäärä on 0 mm (Ohjaimet ⚙ → Ilmakehä tai ••• → Ympäristö).';
 
   @override
-  String get briefingWaterloggingStep2 => 'Nosta auringonvaloa (PAR) ja ilman lämpötilaa kiihdyttämään maaveden haihduntaa (evapotranspiraatio).';
+  String get briefingWaterloggingStep2 => 'Nosta auringonvaloa (PAR) ja ilman lämpötilaa Ohjaimet (⚙) → Ilmakehä -näkymässä kiihdyttämään maaveden haihduntaa (evapotranspiraatio).';
 
   @override
-  String get briefingWaterloggingStep3 => 'Tarkkaile tilannekeskuksesta kaasupäästöjä (N₂O ja CH₄) sekä redox-potentiaalin nousua kohti aerobista aluetta (> 300 mV).';
+  String get briefingWaterloggingStep3 => 'Seuraa Kojelaudasta (☰) maaperän hapen (O₂) ja redokspotentiaalin (Eh) nousua kohti aerobista aluetta (> 300 mV) sekä Typpikierto-näkymästä (••• → Näkymä) N₂O-päästöjä.';
 
   @override
   String get briefingWaterloggingStep4 => 'Tarkastele juuristoa: vältä juurimätää ja hapenpuutteen aiheuttamaa solukuolemaa.';
@@ -3727,10 +3730,10 @@ class AppLocalizationsFi extends AppLocalizations {
   String get briefingDefaultProblem => 'Tasapainota maaperän fysiikka ja biokemia kasvin terveen kasvun varmistamiseksi.';
 
   @override
-  String get briefingDefaultStep1 => 'Tarkastele maaprofiilin tilaa vasemmasta tilannekeskuksesta.';
+  String get briefingDefaultStep1 => 'Tarkastele maaprofiilin tilaa vasemman yläkulman Kojelaudasta (☰).';
 
   @override
-  String get briefingDefaultStep2 => 'Säädä säätilaa ja toimenpiteitä oikeasta hallintapaneelista.';
+  String get briefingDefaultStep2 => 'Säädä ilmakehää ja maakerroksia Ohjaimet-paneelista (⚙) ja tee viljelytoimenpiteet alapalkin Pikatoiminnot (⚡) -valikosta.';
 
   @override
   String get briefingDefaultStep3 => 'Seuraa kestävyyspisteitä ja suorita skenaarion tavoitteet.';
@@ -3751,28 +3754,28 @@ class AppLocalizationsFi extends AppLocalizations {
   String get quickGuideClose => 'Sulje opas';
 
   @override
-  String get quickGuideCardUiDashboardTitle => 'Tilannekeskus (Dashboard - Vasen palkki)';
+  String get quickGuideCardUiDashboardTitle => 'Kojelauta (☰)';
 
   @override
-  String get quickGuideCardUiDashboardBody => 'Avaa maaperän kerroskohtaiset mittarit: vesipitoisuus (θ), lämpötila, pH, sähkönjohtavuus (EC) ja redokspotentiaali (Eh). Sisältää myös maalajikolmion (Texture Triangle), jolla näet maannoksen koostumuksen.';
+  String get quickGuideCardUiDashboardBody => 'Näyttää kerroskohtaiset mittarit (kosteus θ, lämpötila, happi O₂, pH, typpi, C/N, redokspotentiaali Eh, POM/MAOM ja mikrobit), Datanäkymän, kasvin vitaliteetin sekä kestävyyspisteet. (Maalajikolmio on Ohjaimet ⚙ -paneelissa; kSat ja huokoisuus näkyvät maakerrosta napauttamalla.)';
 
   @override
-  String get quickGuideCardUiControlsTitle => 'Hallintapaneeli & Viljely (Oikea palkki)';
+  String get quickGuideCardUiControlsTitle => 'Ohjaimet (⚙), Pikatoiminnot (⚡) & Lisää (•••)';
 
   @override
-  String get quickGuideCardUiControlsBody => 'Säädä sääolosuhteita (sade, auringonpaiste PAR, lämpötila, CO₂) sekä viljelytoimenpiteitä kuten kastelu, typpi- ja fosforilannoitus, kerääjäkasvit ja maan muokkaus.';
+  String get quickGuideCardUiControlsBody => 'Ohjaimet (⚙): säädä Ilmakehää (Mollier-diagrammi, PAR-valo, sade, CO₂) ja maakerroksia (fysiikka & Maalajikolmio, kemia & EC, biologia). Pikatoiminnot (⚡): muokkaus, kerääjäkasvi, kastelu, typpi, orgaaninen aines, salaojitus ja lannoitus. Lisää toimintoja (•••): säätilat (Ympäristö), näkymät (Typpikierto, Virtaukset, Kaavio), alkuaineet sekä Logiikkalabra.';
 
   @override
-  String get quickGuideCardUiTimelineTitle => 'Aikajana & Nopeudensäätö (Alhaalla)';
+  String get quickGuideCardUiTimelineTitle => 'Toisto, Nopeus & Aikajana (Alapalkki)';
 
   @override
-  String get quickGuideCardUiTimelineBody => 'Pysäytä simulaatio hetkeksi tarkastelua varten, valitse nopeus (1x, 2x, 5x, 10x) tai kelaa päiviä taaksepäin nähdäksesi toimenpiteiden aiheuttaman kehityskulun.';
+  String get quickGuideCardUiTimelineBody => 'Pysäytä simulaatio tarkastelua varten, vaihda nopeutta (0.5x, 1x, 2x, 5x, 10x) ja avaa Aikajana alapalkin kolmannesta painikkeesta (tai Kojelaudan historia-ikonista) kelataksesi historiaa tai esilaskeaksesi 30–365 päivää.';
 
   @override
-  String get quickGuideCardUiNanovisionTitle => 'Nanovision-mikroskooppi (Alhaalla / Hotspots)';
+  String get quickGuideCardUiNanovisionTitle => 'Nanovision-mikroskooppi (🔬 / Hotspotit)';
 
   @override
-  String get quickGuideCardUiNanovisionBody => 'Syvenny solutason biofysiikkaan: tarkastele lehtien ilmarakoja (400x), verson ksyleemiä (200x), kärkimeristeemiä (800x), juuren solurakenteita (400x), ritsosfääriä (600x) ja mikrobeja (1200x).';
+  String get quickGuideCardUiNanovisionBody => 'Avaa alapalkin Mikroskooppi-painikkeesta (🔬) tai napauttamalla hotspotteja: maan rakenne (100x), varsi (200x), lehti ja ilmaraot (400x), juuri (400x), ritsosfääri (600x), kärkimeristeemi (800x) sekä mikrobit (1200x).';
 
   @override
   String get quickGuideCardSciSpacTitle => 'SPAC — Maaperä-Kasvi-Ilmakehä -jatkumo';
@@ -3868,28 +3871,28 @@ class AppLocalizationsFi extends AppLocalizations {
   String get briefingButton => 'OHJE';
 
   @override
-  String get quickGuideUiDashboardTitle => 'Tilannekeskus (Dashboard - Vasen palkki)';
+  String get quickGuideUiDashboardTitle => 'Kojelauta (☰)';
 
   @override
-  String get quickGuideUiDashboardBody => 'Avaa maaperän kerroskohtaiset mittarit: vesipitoisuus (θ), lämpötila, pH, sähkönjohtavuus (EC) ja redokspotentiaali (Eh). Sisältää myös maalajikolmion (Texture Triangle), jolla näet maannoksen koostumuksen.';
+  String get quickGuideUiDashboardBody => 'Näyttää kerroskohtaiset mittarit (kosteus θ, lämpötila, happi O₂, pH, typpi, C/N, redokspotentiaali Eh, POM/MAOM ja mikrobit), Datanäkymän, kasvin vitaliteetin sekä kestävyyspisteet. (Maalajikolmio on Ohjaimet ⚙ -paneelissa; kSat ja huokoisuus näkyvät maakerrosta napauttamalla.)';
 
   @override
-  String get quickGuideUiControlsTitle => 'Hallintapaneeli & Viljely (Oikea palkki + Pikatoiminnot)';
+  String get quickGuideUiControlsTitle => 'Ohjaimet (⚙), Pikatoiminnot (⚡) & Lisää (•••)';
 
   @override
-  String get quickGuideUiControlsBody => 'Säädä sääolosuhteita (sade, auringonpaiste PAR, lämpötila, CO₂) oikeasta hallintapaneelista. Tee viljelytoimenpiteet – muokkaus, kastelu, typpi- ja fosforilannoitus, kerääjäkasvit, orgaaninen aines ja salaojitus – alapalkin Pikatoiminnot-painikkeesta.';
+  String get quickGuideUiControlsBody => 'Ohjaimet (⚙): säädä Ilmakehää (Mollier-diagrammi, PAR-valo, sade, CO₂) ja maakerroksia (fysiikka & Maalajikolmio, kemia & EC, biologia). Pikatoiminnot (⚡): muokkaus, kerääjäkasvi, kastelu, typpi, orgaaninen aines, salaojitus ja lannoitus. Lisää toimintoja (•••): säätilat (Ympäristö), näkymät (Typpikierto, Virtaukset, Kaavio), alkuaineet sekä Logiikkalabra.';
 
   @override
-  String get quickGuideUiTimelineTitle => 'Aikajana & Nopeudensäätö (Alhaalla)';
+  String get quickGuideUiTimelineTitle => 'Toisto, Nopeus & Aikajana (Alapalkki)';
 
   @override
-  String get quickGuideUiTimelineBody => 'Pysäytä simulaatio hetkeksi tarkastelua varten, valitse nopeus (1x, 2x, 5x, 10x) tai kelaa päiviä taaksepäin nähdäksesi toimenpiteiden aiheuttaman kehityskulun.';
+  String get quickGuideUiTimelineBody => 'Pysäytä simulaatio tarkastelua varten, vaihda nopeutta (0.5x, 1x, 2x, 5x, 10x) ja avaa Aikajana alapalkin kolmannesta painikkeesta (tai Kojelaudan historia-ikonista) kelataksesi historiaa tai esilaskeaksesi 30–365 päivää.';
 
   @override
-  String get quickGuideUiNanovisionTitle => 'Nanovision-mikroskooppi (Alhaalla / Hotspots)';
+  String get quickGuideUiNanovisionTitle => 'Nanovision-mikroskooppi (🔬 / Hotspotit)';
 
   @override
-  String get quickGuideUiNanovisionBody => 'Syvenny solutason biofysiikkaan: tarkastele lehtien ilmarakoja (400x), verson ksyleemiä (200x), kärkimeristeemiä (800x), juuren solurakenteita (400x), ritsosfääriä (600x) ja mikrobeja (1200x).';
+  String get quickGuideUiNanovisionBody => 'Avaa alapalkin Mikroskooppi-painikkeesta (🔬) tai napauttamalla hotspotteja: maan rakenne (100x), varsi (200x), lehti ja ilmaraot (400x), juuri (400x), ritsosfääri (600x), kärkimeristeemi (800x) sekä mikrobit (1200x).';
 
   @override
   String get quickGuideSciRichardsTitle => '1D Richards-yhtälö & Kapillaarisuus';
@@ -3931,19 +3934,19 @@ class AppLocalizationsFi extends AppLocalizations {
   String get quickGuideTipCompactionTitle => 'Tiivistyneen savimaan hoito';
 
   @override
-  String get quickGuideTipCompactionBody => 'Käytä kevyttä muokkausta pintakerroksen avaamiseen ja kylvä syväjuurinen kerääjäkasvi. Vältä raskaiden koneiden käyttöä märällä maalla ja tue mikrobistoa orgaanisella aineksella Pikatoiminnot → Toiminnot -valikosta.';
+  String get quickGuideTipCompactionBody => 'Käytä kevyttä muokkausta pintakerroksen avaamiseen ja kylvä syväjuurinen kerääjäkasvi. Vältä raskaiden koneiden käyttöä märällä maalla ja tue mikrobistoa orgaanisella aineksella alapalkin Pikatoiminnot (⚡) -valikosta.';
 
   @override
   String get quickGuideTipLeachingTitle => 'Nitraatin huuhtoutumisen esto';
 
   @override
-  String get quickGuideTipLeachingBody => 'Vältä suuria kertalannoituksia ennen ennustettua sadetta. Yhdistä mineraalityppi orgaaniseen ainekseen Pikatoiminnot → Toiminnot -valikosta ja käytä syyskasveja tai aluskasveja sitomaan ylimääräinen typpi juuristovyöhykkeeseen.';
+  String get quickGuideTipLeachingBody => 'Vältä suuria kertalannoituksia ennen ennustettua sadetta. Yhdistä mineraalityppi orgaaniseen ainekseen alapalkin Pikatoiminnot (⚡) -valikosta ja käytä kerääjäkasvia sitomaan ylimääräinen typpi juuristovyöhykkeeseen.';
 
   @override
-  String get quickGuideTipLogicLabTitle => 'Logic Lab & Tieteelliset kaavat';
+  String get quickGuideTipLogicLabTitle => 'Logiikkalabra & Tieteelliset kaavat';
 
   @override
-  String get quickGuideTipLogicLabBody => 'Voit kokeilla matemaattisia kaavoja ja biofysiikan riippuvuuksia valitsemalla Pikatoiminnot → Lisää toimintoja → Siirtyminen → Logiikkalabra. Siellä näet mm. Michaelis-Menten -kinetiikan ja Nernst-yhtälön livenä!';
+  String get quickGuideTipLogicLabBody => 'Voit kokeilla matemaattisia kaavoja ja biofysiikan riippuvuuksia valitsemalla alapalkista Lisää toimintoja (•••) → Siirtyminen → Logiikkalabra. Siellä näet mm. Michaelis-Menten -kinetiikan ja Nernst-yhtälön livenä!';
 
   @override
   String get quickGuideGlosThetaTitle => 'θ — Maaveden tilavuuspitoisuus (m³/m³)';
@@ -4250,4 +4253,38 @@ class AppLocalizationsFi extends AppLocalizations {
 
   @override
   String get nitrogenUnitGas => 'mol/m³';
+
+  @override
+  String get event_coverCropPlanted => 'Kerääjäkasvi kylvetty.';
+
+  @override
+  String get event_coverCropRemoved => 'Kerääjäkasvi poistettu.';
+
+  @override
+  String get event_heatWave => 'Helleaalto käynnistetty.';
+
+  @override
+  String get event_flashFlood => 'Rankkasade käynnistetty.';
+
+  @override
+  String get event_soilTilled => 'Maa muokattu.';
+
+  @override
+  String event_irrigationApplied(String amount) {
+    return 'Kastelu suoritettu ($amount mm).';
+  }
+
+  @override
+  String get event_organicMatterAdded => 'Orgaanista ainesta lisätty.';
+
+  @override
+  String get event_soilDrained => 'Maa salaojitettu ja ilmastettu.';
+
+  @override
+  String event_nutrientApplied(String symbol, String layer) {
+    return '$symbol lisätty kerrokseen $layer.';
+  }
+
+  @override
+  String get event_engineStartFailed => 'Simulaatiomoottorin käynnistys epäonnistui.';
 }

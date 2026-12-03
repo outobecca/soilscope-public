@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart' show Colors;
 import '../soil_scope_game.dart';
 import '../../../providers/simulation_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../domain/models/plant.dart';
 import '../../../../domain/solvers/particle_physics_solver.dart';
 import 'rhizosphere_hotspot_component.dart';
-import 'molecule_particle_component.dart';
 import 'bubble_component.dart';
 import 'molecule_renderer.dart';
 import 'scene_coordinate_mapper.dart';
@@ -244,15 +244,13 @@ class BiochemicalDynamicsComponent extends Component
       final layerY = surfaceY + (layer.depth / 1.0) * soilHeight;
 
       // --- 1. NITRIFICATION TRANSFORMATION (NH4 -> NO3) ---
-      // Localized to microbial hotspots and rhizosphere. Use the actual
-      // substrate flux instead of a fixed threshold so low-rate layers can
-      // still animate, then scale by the scenario's process emphasis.
-      final nitrificationSignal =
-          layer.ammoniumContent * layer.nitrificationRate;
+      // layer.nitrificationRate is already a physical flux [mg N/kg/s]
+      // computed by NitrogenCycleModel (do not multiply by ammoniumContent again).
+      final nitrificationSignal = layer.nitrificationRate;
       final nitrificationChance =
-          (nitrificationSignal * 1e5 * dt * (0.5 + 2.0 * process.nitrification))
+          (nitrificationSignal * 1e4 * dt * (0.5 + 2.0 * process.nitrification))
               .clamp(0.0, 0.2);
-      if (nitrificationSignal > 1e-10 &&
+      if (nitrificationSignal > 1e-9 &&
           _random.nextDouble() < nitrificationChance) {
         double rx;
         double ry;
@@ -297,16 +295,15 @@ class BiochemicalDynamicsComponent extends Component
       }
 
       // --- 2. DENITRIFICATION TRANSFORMATION (NO3 -> N2O) ---
-      // Focused on rhizosphere where anaerobic microsites occur
-      final denitrificationSignal =
-          layer.nitrateContent * layer.denitrificationRate;
+      // layer.denitrificationRate is already a physical flux [mg N/kg/s].
+      final denitrificationSignal = layer.denitrificationRate;
       final denitrificationChance =
           (denitrificationSignal *
-                  2e5 *
+                  2e4 *
                   dt *
                   (0.5 + 2.0 * process.denitrification))
               .clamp(0.0, 0.2);
-      if (denitrificationSignal > 1e-10 &&
+      if (denitrificationSignal > 1e-9 &&
           _random.nextDouble() < denitrificationChance) {
         final plant = state.plants.firstOrNull;
         final centerX = plant != null
@@ -617,6 +614,28 @@ class BiochemicalDynamicsComponent extends Component
     return (length / pace * 1.6).clamp(12.0, 40.0);
   }
 
+  /// Computes a world-space origin on one of the plant's upper/mid leaves so
+  /// foliage process badges (such as photosynthesis) rise directly from the
+  /// canopy rather than floating out of empty sky beside the plant.
+  static Vector2 leafBadgeOrigin({
+    required Plant plant,
+    required double collarX,
+    required double collarY,
+    required double side,
+    required double leafT,
+    required double spreadFactor,
+  }) {
+    final shootScale = SceneCoordinateMapper.getShootScale(plant);
+    final visualHeight = SceneCoordinateMapper.plantVisualHeight(plant);
+    final leafSpread = 28.0 * math.max(0.55, shootScale);
+    final droopAngle = (1.0 - plant.turgorPressure).clamp(0.0, 1.0) * 0.22;
+    final stemLeanX = math.sin(droopAngle) * visualHeight * 0.4 * leafT;
+    return Vector2(
+      collarX + stemLeanX + side * leafSpread * spreadFactor,
+      collarY - visualHeight * leafT,
+    );
+  }
+
   void _spawnGasExchangeFlows(double dt) {
     final state = game.simulationState;
     if (state == null || state.plants.isEmpty) return;
@@ -646,14 +665,22 @@ class BiochemicalDynamicsComponent extends Component
       _photosynthesisLabelTimer -= dt;
       if (_photosynthesisLabelTimer <= 0 &&
           _hasLabelCapacity(ProcessMarkerType.photosynthesis)) {
+        final plantComp = _plantComponentFor(plant.id);
+        final collarX = plantComp?.position.x ?? (plantWorldPos.x + game.soilLeftX);
+        final collarY = plantComp?.position.y ?? surfaceY;
+        final origin = leafBadgeOrigin(
+          plant: plant,
+          collarX: collarX,
+          collarY: collarY,
+          side: _random.nextBool() ? 1.0 : -1.0,
+          leafT: 0.50 + _random.nextDouble() * 0.32,
+          spreadFactor: 0.65 + _random.nextDouble() * 0.35,
+        );
         game.world.add(
           ProcessLabel(
             type: ProcessMarkerType.photosynthesis,
             color: CPKStandards.colorC,
-            position: Vector2(
-              plantWorldPos.x + game.soilLeftX + 165,
-              surfaceY - visualHeight * 0.85,
-            ),
+            position: origin,
             showTitle: true,
           ),
         );
@@ -715,7 +742,7 @@ class BiochemicalDynamicsComponent extends Component
     final worldWidth = SoilScopeGame.soilColumnWidth;
     final surfaceY = game.soilSurfaceY;
     final plant = state.plants.first;
-    final transpirationActivity = (plant.actualTranspiration * 200000.0).clamp(
+    final transpirationActivity = (plant.actualTranspiration * 1e7).clamp(
       0.0,
       1.5,
     );
@@ -749,9 +776,7 @@ class BiochemicalDynamicsComponent extends Component
       }
     }
 
-    final existingCount = game.world.children
-        .query<MoleculeParticleComponent>()
-        .length;
+    final existingCount = game.moleculePool?.activeCount ?? 0;
     if (existingCount > 35) return; // REDUCED: from 80
 
     // REDUCED: Decreased spawn frequency for better visibility
@@ -833,10 +858,11 @@ class BiochemicalDynamicsComponent extends Component
         // FURTHER REDUCED: from 1.5
         // RHIZOSPHERE FOCUS: Gaussian bias towards plant (primary respiration source)
         final x = _nextGaussian(centerX, 120.0).clamp(soilX, soilX + soilWidth);
+        final totalDepth = game.activeProfileThickness;
         final y =
             surfaceY +
-            (layer.depth / 1.0) * soilHeight +
-            _random.nextDouble() * 50;
+            (layer.depth / totalDepth) * soilHeight +
+            _random.nextDouble() * ((layer.thickness / totalDepth) * soilHeight);
 
         final eh = layer.redoxPotential;
         BubbleType bType = BubbleType.co2;
@@ -897,7 +923,10 @@ class BiochemicalDynamicsComponent extends Component
           state.profile.layers.first.temperature,
           hotspotData,
           isAnaerobic: state.profile.layers.first.redoxPotential < 100,
-          waterFlux: state.profile.layers.first.verticalFlux,
+          waterFlux: (state.profile.layers.first.verticalFlux * 1e5).clamp(
+            -50.0,
+            50.0,
+          ),
           cnRatio: state.profile.layers.first.cnRatio,
           visibleRect: [rect.left, rect.top, rect.right, rect.bottom],
           windDrift: 10.0, // Constant light wind
@@ -959,10 +988,12 @@ class BiochemicalDynamicsComponent extends Component
                 centerX,
                 150.0,
               ).clamp(game.soilLeftX + 20, game.soilLeftX + worldWidth - 20);
+              final totalDepth = game.activeProfileThickness;
               double py =
                   surfaceY +
-                  (layer.depth / 1.0) * soilHeight +
-                  _random.nextDouble() * ((layer.thickness / 1.0) * soilHeight);
+                  (layer.depth / totalDepth) * soilHeight +
+                  _random.nextDouble() *
+                      ((layer.thickness / totalDepth) * soilHeight);
 
               newOnes.add(
                 Particle(
