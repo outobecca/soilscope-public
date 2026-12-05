@@ -12,6 +12,7 @@ import 'package:soilscope/presentation/widgets/game/components/expandable_hotspo
 import 'package:soilscope/presentation/widgets/game/components/nitrous_oxide_bubble_component.dart';
 import 'package:soilscope/presentation/widgets/game/components/particle_system_component.dart';
 import 'package:soilscope/presentation/widgets/game/components/process_label_component.dart';
+import 'package:soilscope/presentation/widgets/game/components/rhizosphere_hotspot_component.dart';
 import 'package:soilscope/presentation/widgets/game/soil_scope_game.dart';
 
 import 'support/canvas_scene_harness.dart';
@@ -36,7 +37,7 @@ void main() {
           .descendants()
           .whereType<MolecularParticleFieldComponent>()
           .firstOrNull;
-      return field != null && field.particleData.length >= 30;
+      return field != null && field.particleData.length >= 50;
     });
 
     final field = game.world
@@ -50,18 +51,68 @@ void main() {
       reason: 'the capture must contain the real batch particle stream',
     );
 
+    // Real process labels in known places: one nitrogen process that should
+    // brighten in nitrogen mode and one that should recede.
+    final nitrificationLabelPos = Vector2(420, 800);
+    final photosynthesisLabelPos = Vector2(820, 700);
+    game.world.add(
+      ProcessLabel(
+        type: ProcessMarkerType.nitrification,
+        color: const Color(0xFF3B82F6),
+        position: nitrificationLabelPos,
+        isStatic: true,
+        showTitle: true,
+      ),
+    );
+    game.world.add(
+      ProcessLabel(
+        type: ProcessMarkerType.photosynthesis,
+        color: const Color(0xFFF59E0B),
+        position: photosynthesisLabelPos,
+        isStatic: true,
+        showTitle: true,
+      ),
+    );
+    await tester.pump();
+
     // Seed one particle of every form the canvas highlights so the capture
     // proves each one changes, not only whichever types the run happened to
     // emit. These travel through the production isolate, its packing and the
     // same Float32List frame the renderer consumes.
-    final seedWorld = <ParticleType, Vector2>{
+    final activeSeedWorld = <ParticleType, Vector2>{
       ParticleType.nitrate: Vector2(470, 700),
       ParticleType.ammonium: Vector2(550, 745),
       ParticleType.labileCarbon: Vector2(630, 695),
       ParticleType.organicNitrogen: Vector2(682, 735),
+    };
+
+    // Place the water control particle in the clearest visible subsoil spot so
+    // an unrelated carbon/nitrogen particle from the live isolate stream cannot
+    // overlap its 20px control patch.
+    final avoidPoints = <Vector2>[
+      ...activeSeedWorld.values,
+      nitrificationLabelPos,
+      photosynthesisLabelPos,
+      Vector2(game.plotCenterX, game.soilSurfaceY + 80),
+      for (var i = 0; i < field.particleData.length; i += 10)
+        Vector2(field.particleData[i + 1], field.particleData[i + 2]),
+      for (final m
+          in game.world.descendants().whereType<AnimatedMicrobeComponent>())
+        m.absolutePositionOf(m.size / 2),
+      for (final node
+          in game.world.descendants().whereType<ExpandableHotspotNode>())
+        scene.nodeCenter(node),
+      for (final hotspot
+          in game.world.descendants().whereType<RhizosphereHotspotComponent>())
+        hotspot.absolutePosition,
+    ];
+    final waterControlPos = _pickClearControlPoint(game, avoidPoints);
+
+    final seedWorld = <ParticleType, Vector2>{
+      ...activeSeedWorld,
       // Water belongs to neither the carbon nor the nitrogen cycle. Keep it in
-      // the frame as a control: both modes dim it, so its pixels barely move.
-      ParticleType.water: Vector2(730, 760),
+      // the frame as a control: both modes dim it, so its pixels must not move.
+      ParticleType.water: waterControlPos,
     };
     final isolate = scene.container
         .read(simulationProvider.notifier)
@@ -96,28 +147,6 @@ void main() {
     }
     expect(seededIds, hasLength(seedWorld.length));
     expect(seededTypes, containsAll(seedWorld.keys));
-
-    // Real process labels in known places: one nitrogen process that should
-    // brighten in nitrogen mode and one that should recede.
-    game.world.add(
-      ProcessLabel(
-        type: ProcessMarkerType.nitrification,
-        color: const Color(0xFF3B82F6),
-        position: Vector2(420, 800),
-        isStatic: true,
-        showTitle: true,
-      ),
-    );
-    game.world.add(
-      ProcessLabel(
-        type: ProcessMarkerType.photosynthesis,
-        color: const Color(0xFFF59E0B),
-        position: Vector2(820, 700),
-        isStatic: true,
-        showTitle: true,
-      ),
-    );
-    await tester.pump();
 
     final microbe = game.world
         .descendants()
@@ -210,16 +239,32 @@ void main() {
       );
     }
 
+    final frozenSeedPositions = <ParticleType, Vector2>{};
+    for (var i = 0; i < frozenFrame.length; i += 10) {
+      final id = frozenFrame[i].toInt();
+      if (id >= 9000 && id < 9000 + ParticleType.values.length) {
+        final type = ParticleType.values[id - 9000];
+        if (seedWorld.containsKey(type)) {
+          frozenSeedPositions[type] = Vector2(
+            frozenFrame[i + 1],
+            frozenFrame[i + 2],
+          );
+        }
+      }
+    }
+    expect(frozenSeedPositions.keys, containsAll(seedWorld.keys));
+
     final patchResults = <String, int>{};
     for (final entry in seedWorld.entries) {
-      final count = patch(entry.value, 20);
+      final pos = frozenSeedPositions[entry.key]!;
+      final count = patch(pos, 20);
       patchResults[entry.key.name] = count;
       if (entry.key == ParticleType.water) continue;
       expect(
         count,
         greaterThan(100),
         reason:
-            'batch particle ${entry.key.name} at ${entry.value} must change '
+            'batch particle ${entry.key.name} at $pos must change '
             'between carbon and nitrogen mode',
       );
     }
@@ -283,4 +328,37 @@ void main() {
       ObservationCycle.nitrogen,
     );
   });
+}
+
+Vector2 _pickClearControlPoint(SoilScopeGame game, List<Vector2> avoid) {
+  final visible = game.camera.visibleWorldRect;
+  final minX = math.max(game.soilLeftX + 100.0, visible.left + 80.0);
+  final maxX = math.min(
+    game.soilLeftX + SoilScopeGame.soilColumnWidth - 100.0,
+    visible.right - 80.0,
+  );
+  final minY = game.soilSurfaceY + 110.0;
+  final maxY = math.min(
+    game.soilSurfaceY + game.soilColumnHeight - 40.0,
+    visible.bottom - 40.0,
+  );
+
+  var best = Vector2(maxX - 40.0, (minY + maxY) / 2);
+  var bestClearanceSq = -1.0;
+  for (var y = minY; y <= maxY; y += 20.0) {
+    for (var x = minX; x <= maxX; x += 20.0) {
+      var minDistSq = double.infinity;
+      for (final point in avoid) {
+        final dx = x - point.x;
+        final dy = y - point.y;
+        final dSq = dx * dx + dy * dy;
+        if (dSq < minDistSq) minDistSq = dSq;
+      }
+      if (minDistSq > bestClearanceSq) {
+        bestClearanceSq = minDistSq;
+        best = Vector2(x, y);
+      }
+    }
+  }
+  return best;
 }
