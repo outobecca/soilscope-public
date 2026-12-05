@@ -128,6 +128,10 @@ SoilScopea on kehitetty ja saatettu käytännössä toimivaksi, tieteellisesti j
 ## 🚀 Käynnistys
 
 ```bash
+# Kloonaa repositorio
+git clone https://github.com/outobecca/soilscope-public.git
+cd soilscope-public
+
 # Asenna riippuvuudet
 flutter pub get
 
@@ -137,6 +141,17 @@ dart run build_runner build --delete-conflicting-outputs
 # Käynnistä sovellus
 flutter run
 ```
+
+---
+
+## 💖 Tuki ja kehitys
+
+SoilScope on avoimen lähdekoodin (MIT) tieteellinen ja opetuksellinen simulaattori, jota kehitetään itsenäisesti ilman kaupallista rahoitusta. Jos hyödyt koodista opetuksessa, tutkimuksessa tai omissa projekteissasi, voit tukea jatkokehitystä ja ylläpitoa GitHub Sponsorsin kautta:
+
+[![Sponsor outobecca on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/outobecca)
+
+- **Rahallinen tuki:** [Tue SoilScopen kehitystä GitHub Sponsorsissa](https://github.com/sponsors/outobecca) – auttaa kattamaan kehitystyötä, tieteellistä validointia ja tulevaa Go-taustajärjestelmän toteutusta.
+- **Muut tavat tukea:** Anna projektille tähti (⭐ Star) GitHubissa, raportoi havainnoista ja bugeista [Issues](https://github.com/outobecca/soilscope-public/issues)-osiossa tai osallistu koodin, dokumentaation ja kenttävalidointiaineiston kehittämiseen Pull Requesteilla.
 
 ---
 ## Hankkeen tila: Minimum Debatable Product (MDP)
