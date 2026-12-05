@@ -1,11 +1,25 @@
 # SoilScope - Soil-Plant-Atmosphere Simulator
 
+[![Tests & Web CI](https://img.shields.io/github/actions/workflow/status/outobecca/soilscope-public/deploy_web.yml?branch=master&label=Tests%20%26%20Web%20CI&logo=githubactions&logoColor=white)](https://github.com/outobecca/soilscope-public/actions/workflows/deploy_web.yml)
+[![PR Quality Gate](https://img.shields.io/github/actions/workflow/status/outobecca/soilscope-public/pr_quality.yml?label=PR%20Quality%20Gate&logo=githubactions&logoColor=white)](https://github.com/outobecca/soilscope-public/actions/workflows/pr_quality.yml)
+[![Android Release APK](https://img.shields.io/github/actions/workflow/status/outobecca/soilscope-public/release_android.yml?label=Android%20APK&logo=android&logoColor=white)](https://github.com/outobecca/soilscope-public/actions/workflows/release_android.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE.md)
+
+[![Top Language](https://img.shields.io/github/languages/top/outobecca/soilscope-public?logo=dart&logoColor=white)](https://github.com/outobecca/soilscope-public)
+[![Dart](https://img.shields.io/badge/Dart-3.11%2B-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![Flutter](https://img.shields.io/badge/Flutter-Web%20%7C%20Android%20%7C%20iOS-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![Python Tooling](https://img.shields.io/badge/Python-Tooling-3776AB?logo=python&logoColor=white)](tool/)
+[![UI Languages](https://img.shields.io/badge/UI-English%20%7C%20Suomi-4CAF50)](lib/l10n/)
+
 > **In English:** SoilScope is a scientifically grounded soil–plant–atmosphere
 > continuum (SPAC) simulator that combines gamified learning with computational
 > ecophysiology. It was built as a horticulture thesis project using agentic
 > coding, runs on Flutter (web, Android, iOS), and ships in English and Finnish.
 > See [AUDIT.md](AUDIT.md) and the iteration reports in [docs/](docs/) for the
 > engineering audits, stabilization milestones, and scientific validation roadmap.
+
+[![Sponsor outobecca on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/outobecca)  
+**Support SoilScope:** SoilScope is an independent, MIT-licensed open-source project. If you find it valuable for teaching, research, or your own work, you can support ongoing development and scientific validation via [GitHub Sponsors](https://github.com/sponsors/outobecca).
 
 SoilScope on tieteellisesti tarkka maaperä-kasvi-ilmakehä-jatkumon (SPAC) simulaattori, joka yhdistää pelillistetyn oppimisen ja laskennallisen ekofysiologian. Sovellus on kehitetty osana puutarhatalouden hortonomin (AMK) opinnäytetyötä, Agentic Coding-menetelmin.
 
@@ -21,6 +35,36 @@ SoilScope on tieteellisesti tarkka maaperä-kasvi-ilmakehä-jatkumon (SPAC) simu
 
 ### Nanovision-mikroskooppi (Ritsosfääri 600x) ja tarkastelupaneeli
 ![Nanovision-mikroskooppi](docs/screenshots/03_nanovision_microscope.png)
+
+---
+
+## 🚀 Käynnistys
+
+```bash
+# Kloonaa repositorio
+git clone https://github.com/outobecca/soilscope-public.git
+cd soilscope-public
+
+# Asenna riippuvuudet
+flutter pub get
+
+# Generoi Freezed-koodi
+dart run build_runner build --delete-conflicting-outputs
+
+# Käynnistä sovellus
+flutter run
+```
+
+---
+
+## 💖 Tuki ja kehitys
+
+SoilScope on avoimen lähdekoodin (MIT) tieteellinen ja opetuksellinen simulaattori, jota kehitetään itsenäisesti ilman kaupallista rahoitusta. Jos hyödyt koodista opetuksessa, tutkimuksessa tai omissa projekteissasi, voit tukea jatkokehitystä ja ylläpitoa GitHub Sponsorsin kautta:
+
+[![Sponsor outobecca on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/outobecca)
+
+- **Rahallinen tuki:** [Tue SoilScopen kehitystä GitHub Sponsorsissa](https://github.com/sponsors/outobecca) – auttaa kattamaan kehitystyötä, tieteellistä validointia ja tulevaa Go-taustajärjestelmän toteutusta.
+- **Muut tavat tukea:** Anna projektille tähti (⭐ Star) GitHubissa, raportoi havainnoista ja bugeista [Issues](https://github.com/outobecca/soilscope-public/issues)-osiossa tai osallistu koodin, dokumentaation ja kenttävalidointiaineiston kehittämiseen Pull Requesteilla.
 
 ---
 
@@ -122,36 +166,6 @@ SoilScopea on kehitetty ja saatettu käytännössä toimivaksi, tieteellisesti j
 - **[MODULE_MAP.md](MODULE_MAP.md)** — Moduulirakenne ja arkkitehtuurikartta
 - **[docs/validation/README.md](docs/validation/README.md)** — Validointiprotokolla ja ohje mitatun kenttädatan liittämiseen
 - **[wiki/Open-Development-and-Free-Tooling.md](wiki/Open-Development-and-Free-Tooling.md)** — Tiivistetty työnkulkuopas avoimeen kehitykseen ilmaisilla tekoälytyökaluilla
-
----
-
-## 🚀 Käynnistys
-
-```bash
-# Kloonaa repositorio
-git clone https://github.com/outobecca/soilscope-public.git
-cd soilscope-public
-
-# Asenna riippuvuudet
-flutter pub get
-
-# Generoi Freezed-koodi
-dart run build_runner build --delete-conflicting-outputs
-
-# Käynnistä sovellus
-flutter run
-```
-
----
-
-## 💖 Tuki ja kehitys
-
-SoilScope on avoimen lähdekoodin (MIT) tieteellinen ja opetuksellinen simulaattori, jota kehitetään itsenäisesti ilman kaupallista rahoitusta. Jos hyödyt koodista opetuksessa, tutkimuksessa tai omissa projekteissasi, voit tukea jatkokehitystä ja ylläpitoa GitHub Sponsorsin kautta:
-
-[![Sponsor outobecca on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/outobecca)
-
-- **Rahallinen tuki:** [Tue SoilScopen kehitystä GitHub Sponsorsissa](https://github.com/sponsors/outobecca) – auttaa kattamaan kehitystyötä, tieteellistä validointia ja tulevaa Go-taustajärjestelmän toteutusta.
-- **Muut tavat tukea:** Anna projektille tähti (⭐ Star) GitHubissa, raportoi havainnoista ja bugeista [Issues](https://github.com/outobecca/soilscope-public/issues)-osiossa tai osallistu koodin, dokumentaation ja kenttävalidointiaineiston kehittämiseen Pull Requesteilla.
 
 ---
 ## Hankkeen tila: Minimum Debatable Product (MDP)

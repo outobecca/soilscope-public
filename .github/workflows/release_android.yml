@@ -1,0 +1,134 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build_android:
+    name: Build Android Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Run Analyzer
+        run: flutter analyze --no-pub --fatal-infos
+
+      - name: Check Hardcoded Finnish
+        run: python3 tool/check_hardcoded_finnish.py
+
+      - name: Check Localization
+        run: python3 tool/check_l10n.py
+
+      - name: Run Tests
+        run: flutter test --no-pub
+
+      - name: Configure Android Release Signing (optional)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ] && [ -n "$ANDROID_STORE_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            cat <<EOF > android/key.properties
+          storePassword=$ANDROID_STORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+            echo "Release keystore configured."
+          else
+            echo "No release keystore secrets configured; falling back to debug signing from android/app/build.gradle.kts."
+          fi
+
+      - name: Resolve Version
+        id: version
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+            BUILD_NAME="${TAG#v}"
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "version=$TAG" >> "$GITHUB_OUTPUT"
+            echo "build_name=$BUILD_NAME" >> "$GITHUB_OUTPUT"
+          else
+            PUBSPEC_VER=$(awk '/^version:/ {print $2}' pubspec.yaml | cut -d+ -f1)
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "version=v${PUBSPEC_VER}-snapshot" >> "$GITHUB_OUTPUT"
+            echo "build_name=${PUBSPEC_VER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android Release APK
+        run: |
+          BUILD_NAME="${{ steps.version.outputs.build_name }}"
+          if echo "$BUILD_NAME" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+'; then
+            flutter build apk --release --build-name="$BUILD_NAME"
+          else
+            flutter build apk --release
+          fi
+
+      - name: Package Release Assets
+        id: assets
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          mkdir -p release-assets
+          APK_NAME="soilscope-${VERSION}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "release-assets/${APK_NAME}"
+          (cd release-assets && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+          echo "apk_path=release-assets/${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "sha_path=release-assets/${APK_NAME}.sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: soilscope-android-${{ steps.version.outputs.version }}
+          path: |
+            ${{ steps.assets.outputs.apk_path }}
+            ${{ steps.assets.outputs.sha_path }}
+          retention-days: 30
+
+      - name: Publish APK to GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          APK_PATH: ${{ steps.assets.outputs.apk_path }}
+          SHA_PATH: ${{ steps.assets.outputs.sha_path }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" "$SHA_PATH" --clobber
+          else
+            gh release create "$TAG" "$APK_PATH" "$SHA_PATH" \
+              --title "SoilScope $TAG" \
+              --generate-release-notes \
+            || gh release upload "$TAG" "$APK_PATH" "$SHA_PATH" --clobber
+          fi
